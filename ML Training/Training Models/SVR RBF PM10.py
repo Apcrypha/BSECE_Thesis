@@ -69,7 +69,7 @@ min_val = min(y_test.min(), y_pred_RBF.min())
 max_val = max(y_test.max(), y_pred_RBF.max())
 ax1.plot([min_val, max_val], [min_val, max_val], 'r--', linewidth=2, label='1:1 Ideal Line')
 
-ax1.set_title('PM10 BaseRBF SVR', fontsize=12, fontweight='bold')
+ax1.set_title('PM10 Base RBF SVR', fontsize=12, fontweight='bold')
 ax1.set_xlabel('Reference BAM PM10 (µg/m³)', fontsize=11)
 ax1.set_ylabel('SVR Predicted PM10 (µg/m³)', fontsize=11)
 ax1.legend(loc='upper left')

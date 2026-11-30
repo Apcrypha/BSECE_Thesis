@@ -72,7 +72,7 @@ min_val = min(y_test_PM10.min(), y_pred_POLY.min())
 max_val = max(y_test_PM10.max(), y_pred_POLY.max())
 ax1.plot([min_val, max_val], [min_val, max_val], 'r--', linewidth=2, label='1:1 Ideal Line')
 
-ax1.set_title('PM10 SVR: Polynomial', fontsize=12, fontweight='bold')
+ax1.set_title('PM10 SVR Polynomial', fontsize=12, fontweight='bold')
 ax1.set_xlabel('Reference BAM PM10 (µg/m³)', fontsize=11)
 ax1.set_ylabel('SVR Predicted PM10 (µg/m³)', fontsize=11)
 ax1.legend(loc='upper left')
