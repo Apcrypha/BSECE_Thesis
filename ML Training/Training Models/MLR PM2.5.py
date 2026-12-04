@@ -13,6 +13,8 @@ saveGraph_directory = "Graphs"
 # Load separate Training and Testing CSV datasets
 df_train = pd.read_csv("Dataset/PM2.5_Basic.csv").dropna()
 df_test = pd.read_csv("Dataset/PM2.5_Meta.csv").dropna()
+df_train.columns = df_train.columns.str.strip()
+df_test.columns = df_test.columns.str.strip()
 
 # Define Features and Target (must match exact CSV column headers)
 feature_cols_PM2_5 = ['Temperature', 'Humidity', 'PM10(KCl)', 'PM10(Smoke)', 'PM2.5(KCl)', 'PM2.5(Smoke)', 'PM1(KCl)', 'PM1(Smoke)'] 
