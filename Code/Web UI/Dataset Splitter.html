@@ -1,0 +1,1253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Stacked Ensemble Dataset Splitter (3-Way / 4-Way Holdout)</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --card: #1e293b;
+    --card-alt: #162032;
+    --border: #334155;
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --basic: #3b82f6;
+    --meta: #a855f7;
+    --val: #10b981;
+    --test: #f59e0b;
+    --danger: #ef4444;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 24px;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+  }
+
+  .container {
+    max-width: 1040px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  h1 {
+    margin: 0;
+    font-size: 1.5rem;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .mode-badge {
+    font-size: 0.82rem;
+    padding: 4px 12px;
+    border-radius: 999px;
+    background: rgba(56, 189, 248, 0.15);
+    color: var(--accent);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    font-weight: 600;
+  }
+
+  .mode-badge.three-set {
+    background: rgba(16, 185, 129, 0.15);
+    color: #34d399;
+    border-color: rgba(16, 185, 129, 0.4);
+  }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px;
+  }
+
+  .card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+
+  .card-title {
+    font-size: 1.05rem;
+    font-weight: 700;
+    margin: 0;
+  }
+
+  .row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  input[type="file"], input[type="text"], select {
+    background: var(--bg);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-size: 0.92rem;
+  }
+
+  button {
+    background: var(--accent);
+    color: #0f172a;
+    border: none;
+    border-radius: 8px;
+    padding: 8px 16px;
+    font-size: 0.9rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: opacity 0.15s, transform 0.05s;
+  }
+  button:hover { opacity: 0.9; }
+  button:active { transform: scale(0.98); }
+  button.secondary {
+    background: var(--card-alt);
+    color: var(--text);
+    border: 1px solid var(--border);
+  }
+  button.warn-btn {
+    background: rgba(245, 158, 11, 0.16);
+    color: #fbbf24;
+    border: 1px solid rgba(245, 158, 11, 0.4);
+  }
+  button.warn-btn.active {
+    background: rgba(16, 185, 129, 0.2);
+    color: #34d399;
+    border-color: rgba(16, 185, 129, 0.45);
+  }
+
+  .stats-bar {
+    font-size: 0.9rem;
+    color: var(--muted);
+    margin-top: 10px;
+  }
+  .stats-bar strong { color: var(--text); }
+
+  .col-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 12px;
+  }
+
+  .pill {
+    padding: 6px 13px;
+    border-radius: 999px;
+    font-size: 0.86rem;
+    font-weight: 600;
+    cursor: pointer;
+    user-select: none;
+    background: rgba(56, 189, 248, 0.18);
+    color: #e0f2fe;
+    border: 1px solid rgba(56, 189, 248, 0.5);
+    transition: all 0.15s;
+  }
+
+  .pill.excluded {
+    background: rgba(148, 163, 184, 0.08);
+    color: #64748b;
+    border-color: #334155;
+    text-decoration: line-through;
+  }
+
+  /* Switch */
+  .switch-wrap {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 700;
+  }
+  .switch {
+    position: relative;
+    width: 46px;
+    height: 24px;
+    display: inline-block;
+  }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .slider-toggle {
+    position: absolute;
+    inset: 0;
+    background: #334155;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: 0.2s;
+  }
+  .slider-toggle::before {
+    content: "";
+    position: absolute;
+    height: 18px;
+    width: 18px;
+    left: 3px;
+    top: 3px;
+    background: white;
+    border-radius: 50%;
+    transition: 0.2s;
+  }
+  .switch input:checked + .slider-toggle { background: var(--accent); }
+  .switch input:checked + .slider-toggle::before { transform: translateX(22px); }
+
+  .ext-controls {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 14px;
+    margin-top: 12px;
+    padding: 12px;
+    border-radius: 8px;
+    background: var(--card-alt);
+    border: 1px solid var(--border);
+  }
+  .ext-controls.disabled {
+    opacity: 0.45;
+    pointer-events: none;
+  }
+
+  /* Fixed widths to eliminate slider jitter */
+  #extTotalSlider { width: 160px; flex-shrink: 0; }
+  #extTotalPctDisplay {
+    display: inline-block;
+    width: 40px;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    font-weight: 700;
+  }
+  #extTotalRowsDisplay {
+    display: inline-block;
+    width: 88px;
+    text-align: left;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    color: var(--muted);
+    font-size: 0.88rem;
+  }
+
+  /* Split Rows */
+  .split-list {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .split-item {
+    display: grid;
+    grid-template-columns: 74px 1fr 1fr;
+    align-items: center;
+    gap: 16px;
+    padding: 14px 16px;
+    background: var(--card-alt);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    transition: opacity 0.2s;
+  }
+  .split-item.skipped {
+    opacity: 0.55;
+    border-style: dashed;
+  }
+
+  @media (max-width: 780px) {
+    .split-item { grid-template-columns: 1fr; }
+  }
+
+  /* Circular Ring */
+  .ring-wrap {
+    position: relative;
+    width: 68px;
+    height: 68px;
+    margin: 0 auto;
+  }
+  .ring-wrap svg { transform: rotate(-90deg); width: 68px; height: 68px; }
+  .ring-bg { fill: none; stroke: #273549; stroke-width: 7; }
+  .ring-fg { fill: none; stroke-width: 7; stroke-linecap: round; transition: stroke-dashoffset 0.15s; }
+  .ring-label {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.85rem;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .control-block {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .control-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 0.9rem;
+  }
+  .slider-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .slider-row input[type="range"] {
+    flex: 1;
+    cursor: pointer;
+  }
+
+  .lock-btn {
+    padding: 4px 10px;
+    font-size: 0.78rem;
+    border-radius: 6px;
+    background: #273549;
+    color: var(--muted);
+    border: 1px solid var(--border);
+    min-width: 68px;
+  }
+  .lock-btn.locked {
+    background: rgba(239, 68, 68, 0.2);
+    color: #fca5a5;
+    border-color: rgba(239, 68, 68, 0.5);
+  }
+
+  .num-readout {
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    font-size: 0.84rem;
+    color: var(--muted);
+  }
+  .num-readout strong { color: var(--text); }
+
+  .ext-sub-disabled {
+    opacity: 0.4;
+    pointer-events: none;
+  }
+
+  .warning-banner {
+    display: none;
+    margin-top: 10px;
+    padding: 10px 14px;
+    border-radius: 8px;
+    background: rgba(239, 68, 68, 0.15);
+    border: 1px solid rgba(239, 68, 68, 0.45);
+    color: #fecaca;
+    font-size: 0.88rem;
+  }
+
+  .downloads {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 14px;
+  }
+  .dl-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 16px;
+    border-radius: 8px;
+    text-decoration: none;
+    font-weight: 700;
+    font-size: 0.9rem;
+    color: #0f172a;
+    background: #34d399;
+  }
+  .dl-skipped {
+    display: inline-flex;
+    align-items: center;
+    padding: 10px 14px;
+    border-radius: 8px;
+    font-size: 0.86rem;
+    color: var(--muted);
+    background: var(--card-alt);
+    border: 1px dashed var(--border);
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>
+    <span>Stacked Ensemble Dataset Splitter</span>
+    <span id="splitModeBadge" class="mode-badge">4-Set Mode (Basic / Meta / Val / Test)</span>
+  </h1>
+
+  <!-- STEP 1: CSV UPLOAD & COLUMN FILTER -->
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">1. Upload CSV & Filter Columns</h2>
+    </div>
+    <div class="row">
+      <input type="file" id="csvFileInput" accept=".csv">
+      <button id="loadCsvBtn">Load Dataset</button>
+    </div>
+    <div id="datasetStats" class="stats-bar">No CSV loaded yet.</div>
+    <div id="columnPills" class="col-pills"></div>
+  </div>
+
+  <!-- STEP 2: EXTRAPOLATION SETTINGS -->
+  <div class="card">
+    <div class="card-header">
+      <div class="switch-wrap">
+        <label class="switch">
+          <input type="checkbox" id="extrapToggle" checked>
+          <span class="slider-toggle"></span>
+        </label>
+        <span>2. Extrapolation Pool</span>
+      </div>
+      <span id="extRuleText" class="num-readout">Rule: <strong>Testing &gt; Validation &gt; Meta Learner</strong></span>
+    </div>
+
+    <div id="extControlsBox" class="ext-controls">
+      <label for="extTotalSlider"><strong>Extrapolation Allocation:</strong></label>
+      <input type="range" id="extTotalSlider" min="1" max="60" value="10">
+      <span id="extTotalPctDisplay">10%</span>
+      <span id="extTotalRowsDisplay">(0 rows)</span>
+
+      <label for="extColSelect" style="margin-left:auto;"><strong>Sort / Extrapolation Column:</strong></label>
+      <select id="extColSelect"></select>
+    </div>
+  </div>
+
+  <!-- STEP 3: DATASET PARTITION BARS / CIRCLES -->
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">3. Dataset Partitions (Total = 100%)</h2>
+      <div class="row">
+        <button id="toggleSkipTestBtn" class="warn-btn">Skip Testing (Set to 0%)</button>
+        <button id="unlockAllBtn" class="secondary">Unlock All</button>
+        <button id="resetDefaultsBtn" class="secondary">Reset Defaults</button>
+      </div>
+    </div>
+
+    <div class="split-list">
+      <!-- BASIC LEARNER -->
+      <div class="split-item" id="row-basic">
+        <div class="ring-wrap">
+          <svg viewBox="0 0 68 68">
+            <circle class="ring-bg" cx="34" cy="34" r="27"></circle>
+            <circle id="ring-basic" class="ring-fg" cx="34" cy="34" r="27" stroke="var(--basic)" stroke-dasharray="169.65" stroke-dashoffset="84.82"></circle>
+          </svg>
+          <div class="ring-label" id="ringText-basic">50%</div>
+        </div>
+        <div class="control-block">
+          <div class="control-top">
+            <strong style="color:var(--basic);">Basic Learner (Level-0 Base)</strong>
+            <span class="num-readout" id="totReadout-basic"><strong>50%</strong> (0 rows)</span>
+          </div>
+          <div class="slider-row">
+            <input type="range" id="totSlider-basic" min="1" max="98" value="50">
+            <button class="lock-btn" id="totLock-basic" data-type="tot" data-key="basic">Lock</button>
+          </div>
+        </div>
+        <div class="control-block">
+          <div class="control-top">
+            <span class="num-readout">Extrapolation Share: <strong>0% (In-Range Only)</strong></span>
+          </div>
+          <div class="num-readout">Receives non-extrapolation rows only so base learners cannot memorize extreme spikes.</div>
+        </div>
+      </div>
+
+      <!-- META LEARNER -->
+      <div class="split-item" id="row-meta">
+        <div class="ring-wrap">
+          <svg viewBox="0 0 68 68">
+            <circle class="ring-bg" cx="34" cy="34" r="27"></circle>
+            <circle id="ring-meta" class="ring-fg" cx="34" cy="34" r="27" stroke="var(--meta)" stroke-dasharray="169.65" stroke-dashoffset="127.24"></circle>
+          </svg>
+          <div class="ring-label" id="ringText-meta">25%</div>
+        </div>
+        <div class="control-block">
+          <div class="control-top">
+            <strong style="color:var(--meta);">Meta Learner (Level-1 MLR)</strong>
+            <span class="num-readout" id="totReadout-meta"><strong>25%</strong> (0 rows)</span>
+          </div>
+          <div class="slider-row">
+            <input type="range" id="totSlider-meta" min="1" max="98" value="25">
+            <button class="lock-btn" id="totLock-meta" data-type="tot" data-key="meta">Lock</button>
+          </div>
+        </div>
+        <div class="control-block" id="extBlock-meta">
+          <div class="control-top">
+            <span>Extrapolation Share</span>
+            <span class="num-readout" id="extReadout-meta"><strong>15%</strong> (0 ext / 0 rand)</span>
+          </div>
+          <div class="slider-row">
+            <input type="range" id="extSlider-meta" min="0" max="100" value="15">
+            <button class="lock-btn" id="extLock-meta" data-type="ext" data-key="meta">Lock</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- VALIDATION -->
+      <div class="split-item" id="row-val">
+        <div class="ring-wrap">
+          <svg viewBox="0 0 68 68">
+            <circle class="ring-bg" cx="34" cy="34" r="27"></circle>
+            <circle id="ring-val" class="ring-fg" cx="34" cy="34" r="27" stroke="var(--val)" stroke-dasharray="169.65" stroke-dashoffset="144.20"></circle>
+          </svg>
+          <div class="ring-label" id="ringText-val">15%</div>
+        </div>
+        <div class="control-block">
+          <div class="control-top">
+            <strong style="color:var(--val);">Validation</strong>
+            <span class="num-readout" id="totReadout-val"><strong>15%</strong> (0 rows)</span>
+          </div>
+          <div class="slider-row">
+            <input type="range" id="totSlider-val" min="1" max="98" value="15">
+            <button class="lock-btn" id="totLock-val" data-type="tot" data-key="val">Lock</button>
+          </div>
+        </div>
+        <div class="control-block" id="extBlock-val">
+          <div class="control-top">
+            <span>Extrapolation Share</span>
+            <span class="num-readout" id="extReadout-val"><strong>35%</strong> (0 ext / 0 rand)</span>
+          </div>
+          <div class="slider-row">
+            <input type="range" id="extSlider-val" min="0" max="100" value="35">
+            <button class="lock-btn" id="extLock-val" data-type="ext" data-key="val">Lock</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- TESTING -->
+      <div class="split-item" id="row-test">
+        <div class="ring-wrap">
+          <svg viewBox="0 0 68 68">
+            <circle class="ring-bg" cx="34" cy="34" r="27"></circle>
+            <circle id="ring-test" class="ring-fg" cx="34" cy="34" r="27" stroke="var(--test)" stroke-dasharray="169.65" stroke-dashoffset="152.68"></circle>
+          </svg>
+          <div class="ring-label" id="ringText-test">10%</div>
+        </div>
+        <div class="control-block">
+          <div class="control-top">
+            <strong style="color:var(--test);">Testing <span id="testSkippedTag" style="font-weight:400;color:var(--muted);"></span></strong>
+            <span class="num-readout" id="totReadout-test"><strong>10%</strong> (0 rows)</span>
+          </div>
+          <div class="slider-row">
+            <input type="range" id="totSlider-test" min="0" max="97" value="10">
+            <button class="lock-btn" id="totLock-test" data-type="tot" data-key="test">Lock</button>
+          </div>
+        </div>
+        <div class="control-block" id="extBlock-test">
+          <div class="control-top">
+            <span>Extrapolation Share</span>
+            <span class="num-readout" id="extReadout-test"><strong>50%</strong> (0 ext / 0 rand)</span>
+          </div>
+          <div class="slider-row">
+            <input type="range" id="extSlider-test" min="0" max="100" value="50">
+            <button class="lock-btn" id="extLock-test" data-type="ext" data-key="test">Lock</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="capacityWarning" class="warning-banner"></div>
+  </div>
+
+  <!-- STEP 4: GENERATE & DOWNLOAD -->
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">4. Generate Split CSV Files</h2>
+    </div>
+    <div class="row">
+      <label for="prefixInput"><strong>Dataset Prefix:</strong></label>
+      <input type="text" id="prefixInput" placeholder="e.g. PM10" value="Dataset">
+      <button id="generateBtn">Generate CSVs</button>
+    </div>
+    <div id="downloadArea" class="downloads"></div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const CIRCUMFERENCE = 2 * Math.PI * 27; // 169.646
+
+  // State
+  let rawHeaders = [];
+  let rawRows = [];
+  let activeCols = new Set();
+  let validRows = [];
+
+  // Default 4-set percentages (sum = 100)
+  let totPct = { basic: 50, meta: 25, val: 15, test: 10 };
+  let totLock = { basic: false, meta: false, val: false, test: false };
+
+  // Extrapolation shares (sum = 100)
+  let extEnabled = true;
+  let extPoolPct = 10;
+  let extShare = { meta: 15, val: 35, test: 50 };
+  let extLock = { meta: false, val: false, test: false };
+
+  // Cached last non-zero testing settings so toggling back from 0% restores cleanly
+  let savedTestTot = 10;
+  let savedExtShare = { meta: 15, val: 35, test: 50 };
+
+  // DOM References
+  const fileInput = document.getElementById("csvFileInput");
+  const loadCsvBtn = document.getElementById("loadCsvBtn");
+  const datasetStats = document.getElementById("datasetStats");
+  const columnPills = document.getElementById("columnPills");
+
+  const extrapToggle = document.getElementById("extrapToggle");
+  const extControlsBox = document.getElementById("extControlsBox");
+  const extTotalSlider = document.getElementById("extTotalSlider");
+  const extTotalPctDisplay = document.getElementById("extTotalPctDisplay");
+  const extTotalRowsDisplay = document.getElementById("extTotalRowsDisplay");
+  const extColSelect = document.getElementById("extColSelect");
+  const extRuleText = document.getElementById("extRuleText");
+
+  const splitModeBadge = document.getElementById("splitModeBadge");
+  const toggleSkipTestBtn = document.getElementById("toggleSkipTestBtn");
+  const unlockAllBtn = document.getElementById("unlockAllBtn");
+  const resetDefaultsBtn = document.getElementById("resetDefaultsBtn");
+  const capacityWarning = document.getElementById("capacityWarning");
+
+  const prefixInput = document.getElementById("prefixInput");
+  const generateBtn = document.getElementById("generateBtn");
+  const downloadArea = document.getElementById("downloadArea");
+
+  // CSV Parser (handles quoted fields & trimmed headers)
+  function parseCSV(text) {
+    const lines = text.replace(/\r\n/g, "\n").replace(/\r/g, "\n").split("\n").filter(l => l.trim() !== "");
+    if (lines.length < 2) return { headers: [], rows: [] };
+
+    const splitLine = (line) => {
+      const res = [];
+      let cur = "", inQuotes = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '"') {
+          inQuotes = !inQuotes;
+        } else if (ch === ',' && !inQuotes) {
+          res.push(cur.trim());
+          cur = "";
+        } else {
+          cur += ch;
+        }
+      }
+      res.push(cur.trim());
+      return res;
+    };
+
+    const headers = splitLine(lines[0]);
+    const rows = [];
+    for (let i = 1; i < lines.length; i++) {
+      const vals = splitLine(lines[i]);
+      if (vals.length === headers.length) {
+        rows.push(vals);
+      }
+    }
+    return { headers, rows };
+  }
+
+  // Filter rows: skip rows with blanks, words/NaN, or negative numbers ONLY in active columns
+  function recomputeValidRows() {
+    const activeIndices = rawHeaders
+      .map((h, idx) => activeCols.has(h) ? idx : -1)
+      .filter(idx => idx !== -1);
+
+    if (activeIndices.length === 0) {
+      validRows = [];
+    } else {
+      validRows = rawRows.filter(row => {
+        for (const idx of activeIndices) {
+          const rawVal = row[idx];
+          if (rawVal === undefined || rawVal === null || rawVal.trim() === "") return false;
+          const num = Number(rawVal);
+          if (!Number.isFinite(num) || num < 0) return false;
+        }
+        return true;
+      });
+    }
+
+    const skipped = rawRows.length - validRows.length;
+    datasetStats.innerHTML = rawRows.length > 0
+      ? `Total Raw Rows: <strong>${rawRows.length}</strong> | Valid Clean Rows (in active columns): <strong>${validRows.length}</strong> | Skipped Rows: <strong>${skipped}</strong>`
+      : `No CSV loaded yet.`;
+
+    refreshExtColumnDropdown();
+    updateUI();
+  }
+
+  function renderColumnPills() {
+    columnPills.innerHTML = "";
+    rawHeaders.forEach(col => {
+      const pill = document.createElement("div");
+      pill.className = "pill" + (activeCols.has(col) ? "" : " excluded");
+      pill.textContent = col;
+      pill.title = activeCols.has(col) ? "Click to exclude column" : "Click to include column";
+      pill.addEventListener("click", () => {
+        if (activeCols.has(col)) {
+          if (activeCols.size <= 1) {
+            alert("At least one column must remain active.");
+            return;
+          }
+          activeCols.delete(col);
+        } else {
+          activeCols.add(col);
+        }
+        renderColumnPills();
+        recomputeValidRows();
+      });
+      columnPills.appendChild(pill);
+    });
+  }
+
+  function refreshExtColumnDropdown() {
+    const prev = extColSelect.value;
+    extColSelect.innerHTML = "";
+    const activeArr = rawHeaders.filter(h => activeCols.has(h));
+    activeArr.forEach(col => {
+      const opt = document.createElement("option");
+      opt.value = col;
+      opt.textContent = col;
+      extColSelect.appendChild(opt);
+    });
+    if (activeArr.includes(prev)) {
+      extColSelect.value = prev;
+    } else if (activeArr.length > 0) {
+      extColSelect.value = activeArr[activeArr.length - 1];
+    }
+  }
+
+  // Rebalance the 4 total dataset sliders so sum === 100
+  function rebalanceTotals(changedKey, desiredVal) {
+    const keys = ["basic", "meta", "val", "test"];
+    const minVal = { basic: 1, meta: 1, val: 1, test: 0 };
+
+    const otherKeys = keys.filter(k => k !== changedKey);
+    const lockedOthers = otherKeys.filter(k => totLock[k]);
+    const unlockedOthers = otherKeys.filter(k => !totLock[k]);
+
+    const lockedSum = lockedOthers.reduce((acc, k) => acc + totPct[k], 0);
+    const unlockedMinSum = unlockedOthers.reduce((acc, k) => acc + minVal[k], 0);
+
+    if (unlockedOthers.length === 0) {
+      // Cannot change because all other sliders are locked
+      return;
+    }
+
+    const maxAllowed = 100 - lockedSum - unlockedMinSum;
+    const clamped = Math.max(minVal[changedKey], Math.min(maxAllowed, Math.round(desiredVal)));
+    totPct[changedKey] = clamped;
+
+    const remaining = 100 - clamped - lockedSum;
+    const prevUnlockedSum = unlockedOthers.reduce((acc, k) => acc + totPct[k], 0);
+
+    let assigned = 0;
+    unlockedOthers.forEach((k, i) => {
+      if (i === unlockedOthers.length - 1) {
+        totPct[k] = Math.max(minVal[k], remaining - assigned);
+      } else {
+        const weight = prevUnlockedSum > 0 ? (totPct[k] / prevUnlockedSum) : (1 / unlockedOthers.length);
+        const rawShare = Math.round(remaining * weight);
+        const maxForThis = remaining - assigned - unlockedOthers.slice(i + 1).reduce((a, ok) => a + minVal[ok], 0);
+        const val = Math.max(minVal[k], Math.min(maxForThis, rawShare));
+        totPct[k] = val;
+        assigned += val;
+      }
+    });
+
+    // Fix any rounding discrepancy
+    const diff = 100 - keys.reduce((a, k) => a + totPct[k], 0);
+    if (diff !== 0) {
+      const adjustKey = unlockedOthers.find(k => totPct[k] + diff >= minVal[k]) || changedKey;
+      totPct[adjustKey] += diff;
+    }
+
+    syncExtrapolationWithTestingState();
+    updateUI();
+  }
+
+  // Ensure extrapolation shares match whether Testing is 0% (3-set) or >0% (4-set)
+  function syncExtrapolationWithTestingState() {
+    if (totPct.test === 0) {
+      if (extShare.test > 0) {
+        savedExtShare = { ...extShare };
+      }
+      extShare.test = 0;
+      // Enforce Validation > Meta Learner summing to 100%
+      if (extShare.val + extShare.meta !== 100 || extShare.val <= extShare.meta) {
+        const totalTwo = extShare.val + extShare.meta;
+        let v = totalTwo > 0 ? Math.round((extShare.val / totalTwo) * 100) : 65;
+        v = Math.max(51, Math.min(99, v));
+        extShare.val = v;
+        extShare.meta = 100 - v;
+      }
+    } else {
+      savedTestTot = totPct.test;
+      // If Testing was just re-enabled from 0% and extShare.test was 0, restore valid 3-way order
+      if (extShare.test === 0 && savedExtShare.test >= 35) {
+        extShare = { ...savedExtShare };
+      }
+    }
+  }
+
+  // Rebalance Extrapolation shares (sum = 100, Testing > Validation > Meta when Testing > 0; Validation > Meta when Testing == 0)
+  function rebalanceExtrap(changedKey, desiredVal) {
+    const v = Math.round(desiredVal);
+
+    // 3-SET MODE (Testing allocation is 0%) -> Only Validation and Meta share 100%, Validation > Meta
+    if (totPct.test === 0) {
+      extShare.test = 0;
+      if (extLock.val || extLock.meta) return;
+      if (changedKey === "val") {
+        const clampedVal = Math.max(51, Math.min(99, v));
+        extShare.val = clampedVal;
+        extShare.meta = 100 - clampedVal;
+      } else if (changedKey === "meta") {
+        const clampedMeta = Math.max(1, Math.min(49, v));
+        extShare.meta = clampedMeta;
+        extShare.val = 100 - clampedMeta;
+      }
+      updateUI();
+      return;
+    }
+
+    // 4-SET MODE (Testing allocation > 0%)
+    if (changedKey === "test") {
+      if (extLock.val && extLock.meta) return;
+
+      // Allow sliding Testing extrapolation share to 0% if dragged below 18%
+      if (v < 18 && !extLock.val && !extLock.meta) {
+        extShare.test = 0;
+        extShare.val = 65;
+        extShare.meta = 35;
+        updateUI();
+        return;
+      }
+
+      let t = Math.max(35, Math.min(97, v));
+      if (extLock.val) {
+        // t > val and m = 100 - t - val >= 1 and val > m
+        const minT = Math.max(extShare.val + 1, 100 - 2 * extShare.val + 1);
+        const maxT = 99 - extShare.val;
+        if (minT > maxT) return;
+        t = Math.max(minT, Math.min(maxT, t));
+        extShare.test = t;
+        extShare.meta = 100 - t - extShare.val;
+      } else if (extLock.meta) {
+        const m = extShare.meta;
+        const minT = Math.max(m + 2, Math.floor((100 - m) / 2) + 1);
+        const maxT = 99 - 2 * m;
+        if (minT > maxT) return;
+        t = Math.max(minT, Math.min(maxT, t));
+        extShare.test = t;
+        extShare.val = 100 - t - m;
+      } else {
+        // Neither val nor meta locked: rebalance proportionally while enforcing t > val > meta >= 1
+        const rem = 100 - t;
+        const prevPair = extShare.val + extShare.meta;
+        let valShare = prevPair > 0 ? Math.round(rem * (extShare.val / prevPair)) : Math.ceil(rem * 0.65);
+
+        const minVal = Math.floor(rem / 2) + 1;
+        const maxVal = Math.min(t - 1, rem - 1);
+        valShare = Math.max(minVal, Math.min(maxVal, valShare));
+
+        extShare.test = t;
+        extShare.val = valShare;
+        extShare.meta = rem - valShare;
+      }
+    } else if (changedKey === "val") {
+      if (extShare.test === 0) {
+        if (extLock.meta) return;
+        const clampedVal = Math.max(51, Math.min(99, v));
+        extShare.val = clampedVal;
+        extShare.meta = 100 - clampedVal;
+      } else {
+        if (extLock.test && extLock.meta) return;
+        let valNew = Math.max(2, Math.min(49, v));
+        if (extLock.test) {
+          const t = extShare.test;
+          const minVal = Math.max(Math.floor((100 - t) / 2) + 1, 1);
+          const maxVal = Math.min(t - 1, 99 - t);
+          if (minVal > maxVal) return;
+          valNew = Math.max(minVal, Math.min(maxVal, valNew));
+          extShare.val = valNew;
+          extShare.meta = 100 - t - valNew;
+        } else if (extLock.meta) {
+          const m = extShare.meta;
+          const minVal = m + 1;
+          const maxVal = Math.floor((99 - m) / 2);
+          if (minVal > maxVal) return;
+          valNew = Math.max(minVal, Math.min(maxVal, valNew));
+          extShare.val = valNew;
+          extShare.test = 100 - valNew - m;
+        } else {
+          // Adjust test & meta proportionally around valNew while keeping test > valNew > meta >= 1
+          const minTest = Math.max(valNew + 1, 100 - 2 * valNew + 1);
+          const maxTest = 99 - valNew;
+          if (minTest > maxTest) return;
+          const prevOther = extShare.test + extShare.meta;
+          let tNew = prevOther > 0 ? Math.round((100 - valNew) * (extShare.test / prevOther)) : minTest;
+          tNew = Math.max(minTest, Math.min(maxTest, tNew));
+          extShare.val = valNew;
+          extShare.test = tNew;
+          extShare.meta = 100 - tNew - valNew;
+        }
+      }
+    } else if (changedKey === "meta") {
+      if (extShare.test === 0) {
+        if (extLock.val) return;
+        const clampedMeta = Math.max(1, Math.min(49, v));
+        extShare.meta = clampedMeta;
+        extShare.val = 100 - clampedMeta;
+      } else {
+        if (extLock.test && extLock.val) return;
+        let mNew = Math.max(1, Math.min(32, v));
+        if (extLock.test) {
+          const t = extShare.test;
+          const maxM = Math.floor((99 - t) / 2);
+          if (1 > maxM) return;
+          mNew = Math.max(1, Math.min(maxM, mNew));
+          extShare.meta = mNew;
+          extShare.val = 100 - t - mNew;
+        } else if (extLock.val) {
+          const valFixed = extShare.val;
+          const maxM = Math.min(valFixed - 1, 99 - 2 * valFixed);
+          if (1 > maxM) return;
+          mNew = Math.max(1, Math.min(maxM, mNew));
+          extShare.meta = mNew;
+          extShare.test = 100 - valFixed - mNew;
+        } else {
+          const rem = 100 - mNew;
+          const minTest = Math.floor(rem / 2) + 1;
+          const maxTest = rem - (mNew + 1);
+          if (minTest > maxTest) return;
+          const prevTop = extShare.test + extShare.val;
+          let tNew = prevTop > 0 ? Math.round(rem * (extShare.test / prevTop)) : minTest;
+          tNew = Math.max(minTest, Math.min(maxTest, tNew));
+          extShare.meta = mNew;
+          extShare.test = tNew;
+          extShare.val = rem - tNew;
+        }
+      }
+    }
+
+    updateUI();
+  }
+
+  // Compute exact row counts for each partition
+  function computeRowPlan() {
+    const N = validRows.length;
+    const isThreeSet = totPct.test === 0;
+
+    // Total rows per partition (exact sum = N)
+    const totRows = {
+      basic: Math.round(N * (totPct.basic / 100)),
+      meta: Math.round(N * (totPct.meta / 100)),
+      val: Math.round(N * (totPct.val / 100)),
+      test: isThreeSet ? 0 : Math.round(N * (totPct.test / 100))
+    };
+    const totSum = totRows.basic + totRows.meta + totRows.val + totRows.test;
+    if (N > 0 && totSum !== N) {
+      totRows.basic += (N - totSum);
+    }
+
+    // Extrapolation pool rows
+    const extPoolRows = extEnabled ? Math.round(N * (extPoolPct / 100)) : 0;
+    const extRows = { basic: 0, meta: 0, val: 0, test: 0 };
+
+    if (extEnabled && extPoolRows > 0) {
+      if (isThreeSet || extShare.test === 0) {
+        extRows.test = 0;
+        extRows.val = Math.round(extPoolRows * (extShare.val / 100));
+        extRows.meta = extPoolRows - extRows.val;
+      } else {
+        extRows.test = Math.round(extPoolRows * (extShare.test / 100));
+        extRows.val = Math.round(extPoolRows * (extShare.val / 100));
+        extRows.meta = extPoolRows - extRows.test - extRows.val;
+      }
+    }
+
+    const randRows = {
+      basic: totRows.basic,
+      meta: totRows.meta - extRows.meta,
+      val: totRows.val - extRows.val,
+      test: isThreeSet ? 0 : (totRows.test - extRows.test)
+    };
+
+    return { N, isThreeSet, totRows, extPoolRows, extRows, randRows };
+  }
+
+  function updateUI() {
+    const plan = computeRowPlan();
+
+    // Update Mode Badge & Skip Testing Toggle Button
+    if (plan.isThreeSet) {
+      splitModeBadge.textContent = "3-Set Mode (Testing Skipped at 0%)";
+      splitModeBadge.classList.add("three-set");
+      toggleSkipTestBtn.textContent = "Enable Testing (4-Set)";
+      toggleSkipTestBtn.classList.add("active");
+      document.getElementById("row-test").classList.add("skipped");
+      document.getElementById("testSkippedTag").textContent = "(Skipped — 3-Set Mode)";
+    } else {
+      splitModeBadge.textContent = "4-Set Mode (Basic / Meta / Val / Test)";
+      splitModeBadge.classList.remove("three-set");
+      toggleSkipTestBtn.textContent = "Skip Testing (Set to 0%)";
+      toggleSkipTestBtn.classList.remove("active");
+      document.getElementById("row-test").classList.remove("skipped");
+      document.getElementById("testSkippedTag").textContent = "";
+    }
+
+    // Extrapolation pool controls
+    extControlsBox.classList.toggle("disabled", !extEnabled);
+    extTotalSlider.value = extPoolPct;
+    extTotalPctDisplay.textContent = `${extPoolPct}%`;
+    extTotalRowsDisplay.textContent = `(${plan.extPoolRows} rows)`;
+
+    if (!extEnabled) {
+      extRuleText.innerHTML = `Extrapolation: <strong>Disabled (100% Random Stratified Split)</strong>`;
+    } else if (plan.isThreeSet || extShare.test === 0) {
+      extRuleText.innerHTML = `Rule: <strong>Validation &gt; Meta Learner</strong> (Testing = 0%)`;
+    } else {
+      extRuleText.innerHTML = `Rule: <strong>Testing &gt; Validation &gt; Meta Learner</strong>`;
+    }
+
+    // Update 4 Rings & Total Sliders
+    ["basic", "meta", "val", "test"].forEach(k => {
+      const pct = totPct[k];
+      const offset = CIRCUMFERENCE * (1 - pct / 100);
+      document.getElementById(`ring-${k}`).style.strokeDashoffset = offset.toFixed(2);
+      document.getElementById(`ringText-${k}`).textContent = `${pct}%`;
+      document.getElementById(`totSlider-${k}`).value = pct;
+      document.getElementById(`totReadout-${k}`).innerHTML = `<strong>${pct}%</strong> (${plan.totRows[k]} rows)`;
+
+      const lockBtn = document.getElementById(`totLock-${k}`);
+      lockBtn.textContent = totLock[k] ? "Locked" : "Lock";
+      lockBtn.classList.toggle("locked", totLock[k]);
+    });
+
+    // Update 3 Extrapolation Share Sliders
+    ["meta", "val", "test"].forEach(k => {
+      const block = document.getElementById(`extBlock-${k}`);
+      const isTestDisabled = (k === "test" && plan.isThreeSet);
+      block.classList.toggle("ext-sub-disabled", !extEnabled || isTestDisabled);
+
+      const sPct = extEnabled ? extShare[k] : 0;
+      document.getElementById(`extSlider-${k}`).value = sPct;
+      document.getElementById(`extReadout-${k}`).innerHTML =
+        `<strong>${sPct}%</strong> (${plan.extRows[k]} ext / ${Math.max(0, plan.randRows[k])} rand)`;
+
+      const lockBtn = document.getElementById(`extLock-${k}`);
+      lockBtn.textContent = extLock[k] ? "Locked" : "Lock";
+      lockBtn.classList.toggle("locked", extLock[k]);
+    });
+
+    // Capacity Warning Check (extrapolation rows cannot exceed total partition rows)
+    const overflows = [];
+    ["meta", "val", "test"].forEach(k => {
+      if (plan.randRows[k] < 0) {
+        const label = k === "meta" ? "Meta Learner" : k === "val" ? "Validation" : "Testing";
+        overflows.push(`${label} needs ${plan.extRows[k]} extrapolation rows but only has ${plan.totRows[k]} total rows allocated.`);
+      }
+    });
+
+    if (overflows.length > 0) {
+      capacityWarning.style.display = "block";
+      capacityWarning.innerHTML = `<strong>Capacity Warning:</strong> ${overflows.join(" ")} Increase that partition's total % or lower its extrapolation share.`;
+    } else {
+      capacityWarning.style.display = "none";
+    }
+  }
+
+  // Fisher-Yates unbiased shuffle
+  function shuffleArray(arr) {
+    const copy = arr.slice();
+    for (let i = copy.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [copy[i], copy[j]] = [copy[j], copy[i]];
+    }
+    return copy;
+  }
+
+  // Generate CSV blobs & download buttons
+  function generateCSVs() {
+    if (validRows.length === 0) {
+      alert("Please load a valid CSV dataset first.");
+      return;
+    }
+
+    const plan = computeRowPlan();
+    if (plan.randRows.meta < 0 || plan.randRows.val < 0 || plan.randRows.test < 0) {
+      alert("Cannot generate CSVs while a partition's extrapolation rows exceed its total allocated rows. Please adjust the sliders first.");
+      return;
+    }
+
+    const activeIndices = rawHeaders
+      .map((h, idx) => activeCols.has(h) ? idx : -1)
+      .filter(idx => idx !== -1);
+    const outHeaders = activeIndices.map(idx => rawHeaders[idx]);
+
+    let extrapPool = [];
+    let normalPool = [];
+
+    if (extEnabled && plan.extPoolRows > 0) {
+      const sortColName = extColSelect.value;
+      const sortColIdx = rawHeaders.indexOf(sortColName);
+      // Sort ascending by selected extrapolation column
+      const sorted = validRows.slice().sort((a, b) => Number(a[sortColIdx]) - Number(b[sortColIdx]));
+      const cutIdx = sorted.length - plan.extPoolRows;
+      normalPool = sorted.slice(0, cutIdx);
+      extrapPool = sorted.slice(cutIdx); // Highest values (ascending order)
+    } else {
+      normalPool = validRows.slice();
+    }
+
+    // Partition extrapolation pool strictly in ascending severity:
+    // Meta gets lowest slice of extrapolation pool, Validation gets middle/upper slice, Testing gets highest slice
+    const metaExt = extrapPool.slice(0, plan.extRows.meta);
+    const valExt = extrapPool.slice(plan.extRows.meta, plan.extRows.meta + plan.extRows.val);
+    const testExt = extrapPool.slice(plan.extRows.meta + plan.extRows.val);
+
+    // Randomly sample non-extrapolation rows without overlap
+    const shuffledNormal = shuffleArray(normalPool);
+    let cursor = 0;
+
+    const basicRows = shuffledNormal.slice(cursor, cursor + plan.randRows.basic);
+    cursor += plan.randRows.basic;
+
+    const metaRand = shuffledNormal.slice(cursor, cursor + plan.randRows.meta);
+    cursor += plan.randRows.meta;
+
+    const valRand = shuffledNormal.slice(cursor, cursor + plan.randRows.val);
+    cursor += plan.randRows.val;
+
+    const testRand = plan.isThreeSet ? [] : shuffledNormal.slice(cursor, cursor + plan.randRows.test);
+
+    const sets = [
+      { key: "Basic", rows: basicRows },
+      { key: "Meta", rows: [...metaRand, ...metaExt] },
+      { key: "Validation", rows: [...valRand, ...valExt] }
+    ];
+
+    if (!plan.isThreeSet) {
+      sets.push({ key: "Testing", rows: [...testRand, ...testExt] });
+    }
+
+    const prefix = (prefixInput.value.trim() || "Dataset").replace(/[^a-zA-Z0-9_-]/g, "_");
+    downloadArea.innerHTML = "";
+
+    sets.forEach(s => {
+      const csvLines = [outHeaders.join(",")];
+      s.rows.forEach(r => {
+        csvLines.push(activeIndices.map(idx => r[idx]).join(","));
+      });
+      const blob = new Blob([csvLines.join("\n")], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `${prefix}_${s.key}.csv`;
+      link.className = "dl-btn";
+      link.textContent = `Download ${prefix}_${s.key}.csv (${s.rows.length} rows)`;
+      downloadArea.appendChild(link);
+    });
+
+    if (plan.isThreeSet) {
+      const skippedTag = document.createElement("span");
+      skippedTag.className = "dl-skipped";
+      skippedTag.textContent = `${prefix}_Testing.csv skipped (Testing = 0%)`;
+      downloadArea.appendChild(skippedTag);
+    }
+  }
+
+  // Event Listeners
+  loadCsvBtn.addEventListener("click", () => {
+    const file = fileInput.files[0];
+    if (!file) {
+      alert("Please select a .csv file first.");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const parsed = parseCSV(e.target.result);
+      rawHeaders = parsed.headers;
+      rawRows = parsed.rows;
+      activeCols = new Set(rawHeaders);
+      renderColumnPills();
+      recomputeValidRows();
+    };
+    reader.readAsText(file);
+  });
+
+  extrapToggle.addEventListener("change", () => {
+    extEnabled = extrapToggle.checked;
+    updateUI();
+  });
+
+  extTotalSlider.addEventListener("input", () => {
+    extPoolPct = parseInt(extTotalSlider.value, 10);
+    updateUI();
+  });
+
+  ["basic", "meta", "val", "test"].forEach(k => {
+    document.getElementById(`totSlider-${k}`).addEventListener("input", (e) => {
+      rebalanceTotals(k, parseInt(e.target.value, 10));
+    });
+    document.getElementById(`totLock-${k}`).addEventListener("click", () => {
+      totLock[k] = !totLock[k];
+      updateUI();
+    });
+  });
+
+  ["meta", "val", "test"].forEach(k => {
+    document.getElementById(`extSlider-${k}`).addEventListener("input", (e) => {
+      rebalanceExtrap(k, parseInt(e.target.value, 10));
+    });
+    document.getElementById(`extLock-${k}`).addEventListener("click", () => {
+      extLock[k] = !extLock[k];
+      updateUI();
+    });
+  });
+
+  // Quick Toggle: Skip Testing (0%) <-> Restore Testing (4-Set)
+  toggleSkipTestBtn.addEventListener("click", () => {
+    totLock.test = false;
+    extLock.test = false;
+    if (totPct.test > 0) {
+      savedTestTot = totPct.test;
+      savedExtShare = { ...extShare };
+      rebalanceTotals("test", 0);
+    } else {
+      const restoreVal = Math.max(5, savedTestTot || 10);
+      rebalanceTotals("test", restoreVal);
+    }
+  });
+
+  unlockAllBtn.addEventListener("click", () => {
+    totLock = { basic: false, meta: false, val: false, test: false };
+    extLock = { meta: false, val: false, test: false };
+    updateUI();
+  });
+
+  resetDefaultsBtn.addEventListener("click", () => {
+    totLock = { basic: false, meta: false, val: false, test: false };
+    extLock = { meta: false, val: false, test: false };
+    totPct = { basic: 50, meta: 25, val: 15, test: 10 };
+    extPoolPct = 10;
+    extShare = { meta: 15, val: 35, test: 50 };
+    updateUI();
+  });
+
+  generateBtn.addEventListener("click", generateCSVs);
+
+  // Initial render
+  updateUI();
+})();
+</script>
+</body>
+</html>
