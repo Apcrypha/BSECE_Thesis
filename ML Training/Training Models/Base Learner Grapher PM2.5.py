@@ -19,10 +19,10 @@ Base_mlr_model = joblib.load("Output Models/PM2.5_Base_mlr_model.joblib")
 Base_svr_rbf_model = joblib.load("Output Models/PM2.5_Base_svr_rbf_model.joblib")
 Base_svr_linear_model = joblib.load("Output Models/PM2.5_Base_svr_linear_model.joblib")
 Base_svr_poly_model = joblib.load("Output Models/PM2.5_Base_svr_poly_model.joblib")
-scaler_X = joblib.load("Output Models/PM2.5_Base_svr_rbf_scaler_model.joblib")  # SVR models share the same scaler
+scaler_X = joblib.load("Output Models/PM2.5_Base_svr_poly_scaler_model.joblib")  # SVR models share the same scaler
 
 # 2. Load Validation CSV dataset and strip column header whitespace
-df_test = pd.read_csv("Dataset/PM2.5_Validation.csv")
+df_test = pd.read_csv("Dataset/PM2.5_Meta.csv")
 df_test.columns = df_test.columns.str.strip()
 
 # 3. Define Features and Target (must match exact CSV column headers)

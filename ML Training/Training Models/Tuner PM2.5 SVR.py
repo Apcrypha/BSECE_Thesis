@@ -8,25 +8,18 @@ from sklearn.svm import SVR
 # 1. Load separate Training and Testing CSV datasets
 df_train = pd.read_csv("Dataset/PM2.5_Basic.csv").dropna()
 df_test = pd.read_csv("Dataset/PM2.5_Meta.csv").dropna()
+df_train.columns = df_train.columns.str.strip() #remove any leading/trailing whitespace from column names
+df_test.columns = df_test.columns.str.strip()
 
-# 2. Define Features and Target
-feature_cols_PM2_5 = [
-    'Temperature',
-    'Humidity',
-    'PM10(KCl)',
-    'PM10(Smoke)',
-    'PM2.5(KCl)',
-    'PM2.5(Smoke)',
-    'PM1(KCl)',
-    'PM1(Smoke)',
-]
-target_col_PM2_5 = 'BAM_PM2.5'
-
+# Define Features and Target (must match exact CSV column headers)
+feature_cols_PM2_5 = ['Temperature', 'Humidity', 'PM10(KCl)', 'PM10(Smoke)', 'PM2.5(KCl)', 'PM2.5(Smoke)', 'PM1(KCl)', 'PM1(Smoke)'] 
+target_col_PM2_5 = 'BAM_PM2.5' 
 X_train_PM2_5 = df_train[feature_cols_PM2_5]
 y_train_PM2_5 = df_train[target_col_PM2_5]
 
 X_test_PM2_5 = df_test[feature_cols_PM2_5]
 y_test_PM2_5 = df_test[target_col_PM2_5]
+
 
 # 3. Feature Scaling (Fit ONLY on X_train, transform X_test)
 scaler_X = StandardScaler()
@@ -157,13 +150,15 @@ kernel_grids = {
         'coef0': [0.0, 0.25, 0.5, 1.0, 1.5, 2.0],
         'epsilon': [0.005, 0.01, 0.025, 0.05, 0.1, 0.2, 0.3, 0.5],
     },
-    'sigmoid': {
-        'kernel': ['sigmoid'],
-        'C': [0.01, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0, 20.0],
-        'gamma': ['scale', 'auto', 0.0005, 0.001, 0.0025, 0.005, 0.01, 0.025, 0.05],
-        'coef0': [-2.0, -1.5, -1.0, -0.5, 0.0, 0.5, 1.0],
-        'epsilon': [0.005, 0.01, 0.025, 0.05, 0.1, 0.2, 0.5],
-    },
+     
+    #    'sigmoid': {
+    #        'kernel': ['sigmoid'],
+    #        'C': [0.01, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0, 20.0],
+    #        'gamma': ['scale', 'auto', 0.0005, 0.001, 0.0025, 0.005, 0.01, 0.025, 0.05],
+    #        'coef0': [-2.0, -1.5, -1.0, -0.5, 0.0, 0.5, 1.0],
+    #        'epsilon': [0.005, 0.01, 0.025, 0.05, 0.1, 0.2, 0.5],
+    #    },
+    
 }
 
 # 5. Exhaustively Tune Every Kernel & Print Best Hyperparameters

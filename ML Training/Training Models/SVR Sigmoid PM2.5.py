@@ -14,11 +14,12 @@ saveGraph_directory = "Graphs"
 # 1. Load separate Training and Testing CSV datasets
 df_train = pd.read_csv("Dataset/PM2.5_Basic.csv").dropna()
 df_test = pd.read_csv("Dataset/PM2.5_Meta.csv").dropna()
+df_train.columns = df_train.columns.str.strip() #remove any leading/trailing whitespace from column names
+df_test.columns = df_test.columns.str.strip()
 
 # Define Features and Target (must match exact CSV column headers)
 feature_cols_PM2_5 = ['Temperature', 'Humidity', 'PM10(KCl)', 'PM10(Smoke)', 'PM2.5(KCl)', 'PM2.5(Smoke)', 'PM1(KCl)', 'PM1(Smoke)'] 
-target_col_PM2_5 = 'BAM_PM2.5'                 
-
+target_col_PM2_5 = 'BAM_PM2.5' 
 X_train_PM2_5 = df_train[feature_cols_PM2_5]
 y_train_PM2_5 = df_train[target_col_PM2_5]
 
@@ -50,7 +51,6 @@ joblib.dump(SVR_model_Sigmoid, os.path.join(saveModel_directory, 'PM2.5_Base_svr
 
 # 6. Predict on the separate scaled test dataset
 y_pred_Sigmoid = SVR_model_Sigmoid.predict(X_test_scaled)
-
 
 # 7. Evaluate model performance metrics
 mae_Sigmoid = mean_absolute_error(y_test_PM2_5, y_pred_Sigmoid)

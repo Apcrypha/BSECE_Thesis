@@ -14,6 +14,7 @@ Base_rf_model = joblib.load('Output Models/PM2.5_Base_rf_model.joblib')
 Base_mlr_model = joblib.load('Output Models/PM2.5_Base_mlr_model.joblib')
 Base_svr_rbf_model = joblib.load('Output Models/PM2.5_Base_svr_rbf_model.joblib')
 Base_svr_linear_model = joblib.load('Output Models/PM2.5_Base_svr_linear_model.joblib')
+Base_svr_poly_model = joblib.load('Output Models/PM2.5_Base_svr_poly_model.joblib')
 scaler_X = joblib.load('Output Models/PM2.5_Base_svr_rbf_scaler_model.joblib')  #rbf and linear models use the same scaler, so we can load either one
 
 # Load separate Training and Testing CSV datasets
@@ -42,15 +43,17 @@ pred_rf_meta_train = Base_rf_model.predict(X_meta_train_raw)
 pred_mlr_meta_train = Base_mlr_model.predict(X_meta_train_raw)
 pred_svr_RBF_meta_train = Base_svr_rbf_model.predict(X_meta_scaled)
 pred_svr_LINEAR_meta_train = Base_svr_linear_model.predict(X_meta_scaled)
+pred_svr_POLY_meta_train = Base_svr_poly_model.predict(X_meta_scaled)
 
 pred_rf_meta_test = Base_rf_model.predict(X_meta_test_raw)
 pred_mlr_meta_test = Base_mlr_model.predict(X_meta_test_raw)
 pred_svr_RBF_meta_test = Base_svr_rbf_model.predict(X_meta_test_scaled)
 pred_svr_LINEAR_meta_test = Base_svr_linear_model.predict(X_meta_test_scaled)
+pred_svr_POLY_meta_test = Base_svr_poly_model.predict(X_meta_test_scaled)
 
 # Stack the predictions from the base models to create the meta-model training and testing datasets
-X_meta_train_stacked = np.column_stack((pred_rf_meta_train, pred_mlr_meta_train, pred_svr_RBF_meta_train, pred_svr_LINEAR_meta_train))
-X_meta_test_stacked = np.column_stack((pred_rf_meta_test, pred_mlr_meta_test, pred_svr_RBF_meta_test, pred_svr_LINEAR_meta_test))
+X_meta_train_stacked = np.column_stack((pred_rf_meta_train, pred_mlr_meta_train, pred_svr_RBF_meta_train, pred_svr_LINEAR_meta_train, pred_svr_POLY_meta_train))
+X_meta_test_stacked = np.column_stack((pred_rf_meta_test, pred_mlr_meta_test, pred_svr_RBF_meta_test, pred_svr_LINEAR_meta_test, pred_svr_POLY_meta_test))
 
 mlr_model = LinearRegression()
 mlr_model.fit(X_meta_train_stacked, y_meta)
