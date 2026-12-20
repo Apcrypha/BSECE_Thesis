@@ -47,3 +47,13 @@ plus `best_hyperparameters.json` with the selected settings and test metrics.
 The JSON parameters can be copied into the separate SVR training scripts.
 GPU/solver differences mean results should be similar, not guaranteed
 bit-for-bit identical to scikit-learn.
+
+
+
+## Run Tuner
+
+1. open WSL
+2. run
+    conda activate rapids-svr
+3. run
+    python "Training Models/Tuner PM2.5 SVR GPU.py"

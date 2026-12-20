@@ -38,10 +38,10 @@ joblib.dump(scaler_X, os.path.join(saveModel_directory, 'PM2.5_Base_svr_sigmoid_
 
 SVR_model_Sigmoid = SVR(
     kernel='sigmoid',    #Sigmoid kernel
-    gamma='scale',  # Kernel coefficient for 'sigmoid'
-    coef0=1.0,      # Independent term in sigmoid kernel
-    C=10.0,          # Penalty parameter C (controls support vector force cap)
-    epsilon=.01,     # Epsilon-insensitive tube margin
+    gamma=0.01,  # Kernel coefficient for 'sigmoid'
+    coef0=-0.5,      # Independent term in sigmoid kernel
+    C=20.0,          # Penalty parameter C (controls support vector force cap)
+    epsilon=.5,     # Epsilon-insensitive tube margin
 )
 
 # 5. Train the SVR model on the scaled training dataset
