@@ -28,6 +28,7 @@ that a newer package command is needed):
 conda create -n rapids-svr -c rapidsai -c conda-forge \
   python=3.12 cuml cupy pandas cuda-version=12
 conda activate rapids-svr
+python -m pip install optuna
 cd "/mnt/c/Users/fgclg/CIT/BSECE/4th Year(SY 25-26)/BSECE_Thesis/ML Training"
 nvidia-smi
 python "Training Models/Tuner PM2.5 SVR GPU.py"
@@ -48,20 +49,22 @@ The JSON parameters can be copied into the separate SVR training scripts.
 GPU/solver differences mean results should be similar, not guaranteed
 bit-for-bit identical to scikit-learn.
 
-The PM10 GPU tuner (`Training Models/Tuner PM10 SVR GPU.py`) exhaustively
-evaluates every configured combination using five-fold CV. It uses float32
-GPU arrays by default to take advantage of the RTX 4060's much stronger
-single-precision throughput; switch `GPU_DTYPE` to `cp.float64` if you need
-higher numerical precision, at a likely speed cost. Results may differ
-slightly between precisions. It writes a `<kernel>_best_hyperparameters.txt`
-checkpoint as soon as each kernel's CV search completes, before final test
-evaluation. If a later kernel fails, comment out completed kernels in
-`KERNELS_TO_TUNE` and run again to continue with the remaining kernels.
-The current RBF grid has 2,491,424 combinations. At the reported linear-search
-rate, that is roughly 419 hours before accounting for any speedup from
-float32; actual RBF time can differ. The RTX 4060 already reporting high GPU
-utilization does not mean it should be driven to a target temperature—do not
-try to heat the GPU to make the search faster.
+The PM10 GPU tuner (`Training Models/Tuner PM10 SVR GPU.py`) uses Optuna's
+Tree-structured Parzen Estimator (TPE) Bayesian optimizer with five-fold CV.
+It adaptively searches the C, epsilon, gamma, degree, and coef0 domains that
+apply to each kernel; it no longer enumerates the Cartesian grid. This finds
+strong candidates efficiently, but does not guarantee the mathematical
+global optimum. It uses float32 GPU arrays; results may differ slightly from
+float64.
+
+`TRIALS_PER_KERNEL` is the target number of completed trials per kernel
+(default 100). Studies are stored in
+`CSV_Results/PM10_SVR_GPU_Tuning/optuna_studies.db`; if a run is interrupted,
+running it again continues each enabled kernel until that target is reached.
+Increase `TRIALS_PER_KERNEL` for a broader search. Results are saved as
+per-kernel JSON files and `best_hyperparameters_summary.json`; no text
+hyperparameter files are generated. Enable or skip kernels by editing
+`KERNELS_TO_TUNE` (comment out any kernel you do not want to run).
 
 
 
@@ -72,3 +75,5 @@ try to heat the GPU to make the search faster.
     conda activate rapids-svr
 3. run
     python "Training Models/Tuner PM2.5 SVR GPU.py"
+4. to tune PM10 with Bayesian search, run
+    python "Training Models/Tuner PM10 SVR GPU.py"

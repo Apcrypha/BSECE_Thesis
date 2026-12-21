@@ -1,20 +1,23 @@
-import csv
 import json
-import math
 import time
-from itertools import product
 from pathlib import Path
 
 import cupy as cp
 import numpy as np
 import pandas as pd
+import optuna
+from cuml.preprocessing import StandardScaler
 from cuml.svm import SVR
 
 
+# =========================
+# CONFIG
+# =========================
 ROOT_DIR = Path(__file__).resolve().parents[1]
 TRAIN_PATH = ROOT_DIR / "Dataset" / "PM2.5_Basic.csv"
 TEST_PATH = ROOT_DIR / "Dataset" / "PM2.5_Meta.csv"
 RESULTS_DIR = ROOT_DIR / "CSV_Results" / "PM2.5_SVR_GPU_Tuning"
+
 FEATURE_COLUMNS = [
     "Temperature",
     "Humidity",
@@ -26,301 +29,409 @@ FEATURE_COLUMNS = [
     "PM1(Smoke)",
 ]
 TARGET_COLUMN = "BAM_PM2.5"
+
 CV_FOLDS = 5
 MAX_ITER = 100_000
 TOLERANCE = 1e-3
 
+# Increase this if you have free VRAM and want a bit more speed.
+CACHE_SIZE_MB = 1024.0
 
-KERNEL_GRIDS = {
-    "linear": {
-        "C": [
-            0.001, 0.005, 0.01, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0,
-            7.5, 10.0, 15.0, 20.0, 25.0, 30.0, 40.0, 50.0, 75.0, 100.0,
-        ],
-        "epsilon": [
-            0.0005, 0.001, 0.0025, 0.005, 0.01, 0.02, 0.03, 0.05,
-            0.075, 0.1, 0.15, 0.2, 0.3, 0.5, 0.75, 1.0,
-        ],
-    },
-    "rbf": {
-        "C": [
-            0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 7.5, 10.0, 15.0,
-            20.0, 25.0, 30.0, 40.0, 50.0, 75.0, 100.0, 150.0, 200.0,
-        ],
-        "gamma": [
-            "scale", "auto", 0.0005, 0.001, 0.0025, 0.005, 0.0075,
-            0.01, 0.02, 0.03, 0.05, 0.07, 0.1, 0.15, 0.2, 0.3, 0.5,
-        ],
-        "epsilon": [
-            0.001, 0.005, 0.01, 0.02, 0.03, 0.05, 0.075, 0.1, 0.15,
-            0.2, 0.3, 0.5, 0.75, 1.0,
-        ],
-    },
-    "poly": {
-        "degree": [2, 3, 4],
-        "C": [
-            0.01, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0, 20.0,
-            30.0, 50.0,
-        ],
-        "gamma": [
-            "scale", "auto", 0.001, 0.005, 0.01, 0.025, 0.05, 0.075,
-            0.1, 0.2,
-        ],
-        "coef0": [0.0, 0.25, 0.5, 1.0, 1.5, 2.0],
-        "epsilon": [0.005, 0.01, 0.025, 0.05, 0.1, 0.2, 0.3, 0.5],
-    },
-    "sigmoid": {
-        "C": [0.01, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0, 20.0],
-        "gamma": [
-            "scale", "auto", 0.0005, 0.001, 0.0025, 0.005, 0.01,
-            0.025, 0.05,
-        ],
-        "coef0": [-2.0, -1.5, -1.0, -0.5, 0.0, 0.5, 1.0],
-        "epsilon": [0.005, 0.01, 0.025, 0.05, 0.1, 0.2, 0.5],
-    },
-}
+GPU_DTYPE = cp.float32
+SEED = 42
+# Target total of completed Bayesian trials for each kernel.
+TRIALS_PER_KERNEL = 100
+STUDY_DB_PATH = RESULTS_DIR / "optuna_studies.db"
+
+KERNELS_TO_TUNE = [ #delete the optuna_studies.db file if you want to change this list
+    "linear",
+    "rbf",
+    "poly",
+    "sigmoid",
+]
 
 
+# =========================
+# DATA LOADING
+# =========================
 def load_data():
     train_df = pd.read_csv(TRAIN_PATH).dropna()
     test_df = pd.read_csv(TEST_PATH).dropna()
+
     train_df.columns = train_df.columns.str.strip()
     test_df.columns = test_df.columns.str.strip()
 
-    required_columns = FEATURE_COLUMNS + [TARGET_COLUMN]
+    required = FEATURE_COLUMNS + [TARGET_COLUMN]
     for path, frame in ((TRAIN_PATH, train_df), (TEST_PATH, test_df)):
-        missing = [column for column in required_columns if column not in frame]
+        missing = [col for col in required if col not in frame.columns]
         if missing:
             raise ValueError(f"{path} is missing required columns: {missing}")
 
-    X_train = train_df[FEATURE_COLUMNS].to_numpy(dtype=np.float64)
-    y_train = train_df[TARGET_COLUMN].to_numpy(dtype=np.float64)
-    X_test = test_df[FEATURE_COLUMNS].to_numpy(dtype=np.float64)
-    y_test = test_df[TARGET_COLUMN].to_numpy(dtype=np.float64)
+    X_train = train_df[FEATURE_COLUMNS].to_numpy(dtype=np.float32)
+    y_train = train_df[TARGET_COLUMN].to_numpy(dtype=np.float32)
+    X_test = test_df[FEATURE_COLUMNS].to_numpy(dtype=np.float32)
+    y_test = test_df[TARGET_COLUMN].to_numpy(dtype=np.float32)
 
     if len(X_train) < CV_FOLDS:
         raise ValueError(
-            f"Need at least {CV_FOLDS} non-empty training rows for "
-            f"{CV_FOLDS}-fold cross-validation; found {len(X_train)}."
+            f"Need at least {CV_FOLDS} training rows for CV, found {len(X_train)}."
         )
     if len(X_test) == 0:
         raise ValueError("The test dataset has no non-empty rows.")
-    for name, values in (
+
+    for name, arr in (
         ("training features", X_train),
         ("training target", y_train),
         ("test features", X_test),
         ("test target", y_test),
     ):
-        if not np.isfinite(values).all():
-            raise ValueError(f"{name} contain non-finite values.")
+        if not np.isfinite(arr).all():
+            raise ValueError(f"{name} contains non-finite values.")
 
     return X_train, y_train, X_test, y_test
 
 
-def scale_features(X_train, X_test):
-    train_gpu = cp.asarray(X_train, dtype=cp.float64)
-    test_gpu = cp.asarray(X_test, dtype=cp.float64)
-    mean = train_gpu.mean(axis=0)
-    scale = train_gpu.std(axis=0)
-    scale = cp.where(scale == 0, 1.0, scale)
-    return (train_gpu - mean) / scale, (test_gpu - mean) / scale
+# =========================
+# GPU / CV HELPERS
+# =========================
+def gpu_info():
+    device_count = cp.cuda.runtime.getDeviceCount()
+    if device_count < 1:
+        raise RuntimeError("No CUDA GPU detected in this WSL environment.")
+
+    device_id = cp.cuda.Device().id
+    props = cp.cuda.runtime.getDeviceProperties(device_id)
+    name = props["name"]
+    if isinstance(name, bytes):
+        name = name.decode("utf-8")
+    return name
 
 
-def make_kfold_indices(n_samples, n_splits):
+def make_kfold_indices(n_samples, n_splits, seed):
+    rng = np.random.default_rng(seed)
     indices = np.arange(n_samples)
+    rng.shuffle(indices)
+
     fold_sizes = np.full(n_splits, n_samples // n_splits, dtype=int)
     fold_sizes[: n_samples % n_splits] += 1
+
     folds = []
     start = 0
     for fold_size in fold_sizes:
         stop = start + fold_size
-        validation_indices = indices[start:stop]
-        training_indices = np.concatenate((indices[:start], indices[stop:]))
-        folds.append(
-            (cp.asarray(training_indices), cp.asarray(validation_indices))
-        )
+        val_idx = indices[start:stop]
+        train_idx = np.concatenate((indices[:start], indices[stop:]))
+        folds.append((cp.asarray(train_idx), cp.asarray(val_idx)))
         start = stop
+
     return folds
 
 
-def make_model(kernel, parameters):
+def make_model(kernel, params):
     return SVR(
         kernel=kernel,
+        cache_size=CACHE_SIZE_MB,
         max_iter=MAX_ITER,
         tol=TOLERANCE,
         output_type="cupy",
-        **parameters,
+        **params,
     )
 
 
-def rmse(y_true, y_pred):
+def rmse_gpu(y_true, y_pred):
     return float(cp.sqrt(cp.mean((y_true - y_pred) ** 2)).item())
 
 
-def calculate_metrics(y_true, y_pred):
+def metrics_gpu(y_true, y_pred):
     residuals = y_true - y_pred
-    rmse_value = float(cp.sqrt(cp.mean(residuals**2)).item())
-    mae_value = float(cp.mean(cp.abs(residuals)).item())
-    total_sum_squares = cp.sum((y_true - cp.mean(y_true)) ** 2)
-    r2_value = float((1 - cp.sum(residuals**2) / total_sum_squares).item())
-    return {"r2": r2_value, "rmse": rmse_value, "mae": mae_value}
+    rmse = float(cp.sqrt(cp.mean(residuals**2)).item())
+    mae = float(cp.mean(cp.abs(residuals)).item())
+    ss_res = cp.sum(residuals**2)
+    ss_tot = cp.sum((y_true - cp.mean(y_true)) ** 2)
+    r2 = float((1 - ss_res / ss_tot).item())
+    return {"r2": r2, "rmse": rmse, "mae": mae}
 
 
-def parameter_combinations(grid):
-    names = tuple(grid)
-    for values in product(*(grid[name] for name in names)):
-        yield dict(zip(names, values))
+def evaluate_params(kernel, params, X_train, y_train, folds):
+    fold_scores = []
 
+    for tr_idx, val_idx in folds:
+        scaler = StandardScaler()
+        X_tr = scaler.fit_transform(X_train[tr_idx])
+        X_val = scaler.transform(X_train[val_idx])
 
-def tune_kernel(kernel, grid, X_train, y_train, folds):
-    combinations = list(parameter_combinations(grid))
-    result_path = RESULTS_DIR / f"{kernel}_cv_results.csv"
-    best_parameters = None
-    best_cv_rmse = math.inf
-    started_at = time.monotonic()
-
-    with result_path.open("w", newline="", encoding="utf-8") as result_file:
-        writer = csv.DictWriter(
-            result_file,
-            fieldnames=[
-                "kernel",
-                "parameters",
-                "fold_rmse",
-                "mean_cv_rmse",
-            ],
-        )
-        writer.writeheader()
-
-        for candidate_number, parameters in enumerate(combinations, start=1):
-            fold_scores = []
-            for train_indices, validation_indices in folds:
-                model = make_model(kernel, parameters)
-                model.fit(
-                    X_train[train_indices],
-                    y_train[train_indices],
-                )
-                predictions = model.predict(X_train[validation_indices])
-                fold_rmse = rmse(
-                    y_train[validation_indices],
-                    predictions,
-                )
-                if not math.isfinite(fold_rmse):
-                    raise FloatingPointError(
-                        f"{kernel} SVR produced a non-finite validation RMSE "
-                        f"for parameters {parameters}."
-                    )
-                fold_scores.append(fold_rmse)
-                del model
-
-            mean_cv_rmse = float(np.mean(fold_scores))
-            writer.writerow(
-                {
-                    "kernel": kernel,
-                    "parameters": json.dumps(parameters, sort_keys=True),
-                    "fold_rmse": json.dumps(fold_scores),
-                    "mean_cv_rmse": mean_cv_rmse,
-                }
+        model = make_model(kernel, params)
+        try:
+            model.fit(X_tr, y_train[tr_idx])
+        except RuntimeError as exc:
+            if "SMO error: solver made no progress" not in str(exc):
+                raise
+            print(
+                f"Skipping {kernel} trial because the cuML SMO solver "
+                "made no progress."
             )
-            result_file.flush()
+            raise optuna.TrialPruned(
+                "cuML SMO solver made no progress for this parameter set."
+            ) from exc
+        pred = model.predict(X_val).ravel()
 
-            if mean_cv_rmse < best_cv_rmse:
-                best_cv_rmse = mean_cv_rmse
-                best_parameters = parameters
+        fold_rmse = rmse_gpu(y_train[val_idx], pred)
+        if not np.isfinite(fold_rmse):
+            raise FloatingPointError(
+                f"{kernel} SVR produced a non-finite RMSE for {params}."
+            )
+        fold_scores.append(fold_rmse)
 
-            if (
-                candidate_number == 1
-                or candidate_number % 100 == 0
-                or candidate_number == len(combinations)
-            ):
-                elapsed = time.monotonic() - started_at
-                print(
-                    f"\r{kernel.upper():7s}: {candidate_number:,}/"
-                    f"{len(combinations):,} combinations | "
-                    f"best CV RMSE {best_cv_rmse:.4f} | "
-                    f"{elapsed / 60:.1f} min elapsed",
-                    end="\n" if candidate_number == len(combinations) else "",
-                    flush=True,
-                )
+        del model, scaler, X_tr, X_val, pred
 
-    if best_parameters is None:
-        raise RuntimeError(f"No parameter combinations were evaluated for {kernel}.")
-    return best_parameters, best_cv_rmse, result_path
+    return float(np.mean(fold_scores))
 
 
-def main():
-    device_count = cp.cuda.runtime.getDeviceCount()
-    if device_count < 1:
-        raise RuntimeError(
-            "No CUDA GPU is available. Run this script in WSL2 with the "
-            "NVIDIA GPU driver and RAPIDS cuML installed."
+# =========================
+# BAYESIAN SEARCH
+# =========================
+def suggest_params(trial, kernel):
+    params = {
+        "C": trial.suggest_float("C", 1e-3, 100.0, log=True),
+        "epsilon": trial.suggest_float("epsilon", 1e-4, 5.0, log=True),
+    }
+
+    if kernel in ("rbf", "poly", "sigmoid"):
+        gamma_mode = trial.suggest_categorical(
+            "gamma_mode",
+            ["scale", "auto", "numeric"],
+        )
+        if gamma_mode == "numeric":
+            params["gamma"] = trial.suggest_float(
+                "gamma",
+                1e-4,
+                5.0,
+                log=True,
+            )
+        else:
+            params["gamma"] = gamma_mode
+
+    if kernel == "poly":
+        params["coef0"] = trial.suggest_float("coef0", 0.0, 5.0)
+        params["degree"] = trial.suggest_int("degree", 2, 4)
+
+    if kernel == "sigmoid":
+        params["coef0"] = trial.suggest_float("coef0", -5.0, 5.0)
+
+    return params
+
+
+def model_params_from_trial(kernel, trial_params):
+    params = {
+        "C": trial_params["C"],
+        "epsilon": trial_params["epsilon"],
+    }
+
+    if kernel in ("rbf", "poly", "sigmoid"):
+        gamma_mode = trial_params["gamma_mode"]
+        params["gamma"] = (
+            trial_params["gamma"] if gamma_mode == "numeric" else gamma_mode
         )
 
-    device_id = cp.cuda.Device().id
-    device_name = cp.cuda.runtime.getDeviceProperties(device_id)["name"]
-    if isinstance(device_name, bytes):
-        device_name = device_name.decode("utf-8")
-    print(f"GPU: {device_name}")
+    if kernel in ("poly", "sigmoid"):
+        params["coef0"] = trial_params["coef0"]
 
-    X_train, y_train, X_test, y_test = load_data()
-    X_train_gpu, X_test_gpu = scale_features(X_train, X_test)
-    y_train_gpu = cp.asarray(y_train, dtype=cp.float64)
-    y_test_gpu = cp.asarray(y_test, dtype=cp.float64)
-    folds = make_kfold_indices(len(y_train), CV_FOLDS)
-    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+    if kernel == "poly":
+        params["degree"] = trial_params["degree"]
 
-    total_combinations = sum(
-        math.prod(len(values) for values in grid.values())
-        for grid in KERNEL_GRIDS.values()
+    return params
+
+
+def run_bayesian_search(kernel, X_train, y_train, folds):
+    sampler = optuna.samplers.TPESampler(seed=SEED)
+    storage = f"sqlite:///{STUDY_DB_PATH.as_posix()}"
+
+    study = optuna.create_study(
+        study_name=f"pm2.5-svr-{kernel}",
+        storage=storage,
+        load_if_exists=True,
+        direction="minimize",
+        sampler=sampler,
+    )
+
+    def objective(trial):
+        params = suggest_params(trial, kernel)
+        return evaluate_params(kernel, params, X_train, y_train, folds)
+
+    completed_trials = sum(
+        trial.state == optuna.trial.TrialState.COMPLETE
+        for trial in study.trials
+    )
+    remaining_trials = max(0, TRIALS_PER_KERNEL - completed_trials)
+    initial_trial_count = len(study.trials)
+    max_new_attempts = remaining_trials * 2
+    attempted_trials = 0
+    while completed_trials < TRIALS_PER_KERNEL and attempted_trials < max_new_attempts:
+        study.optimize(
+            objective,
+            n_trials=min(
+                TRIALS_PER_KERNEL - completed_trials,
+                max_new_attempts - attempted_trials,
+            ),
+            n_jobs=1,
+            show_progress_bar=True,
+        )
+        attempted_trials = len(study.trials) - initial_trial_count
+        completed_trials = sum(
+            trial.state == optuna.trial.TrialState.COMPLETE
+            for trial in study.trials
+        )
+
+    failed_trials = sum(
+        trial.state in {
+            optuna.trial.TrialState.FAIL,
+            optuna.trial.TrialState.PRUNED,
+        }
+        for trial in study.trials[initial_trial_count:]
     )
     print(
-        f"Training rows: {len(y_train)} | Test rows: {len(y_test)} | "
-        f"Total parameter combinations: {total_combinations:,} "
-        f"({CV_FOLDS}-fold CV)"
+        f"{kernel.upper()} complete trials: {completed_trials}/"
+        f"{TRIALS_PER_KERNEL} requested; {failed_trials} failed/pruned in this run; "
+        f"total stored trials: {len(study.trials)}"
+    )
+    if completed_trials < TRIALS_PER_KERNEL:
+        raise RuntimeError(
+            f"{kernel} reached only {completed_trials}/{TRIALS_PER_KERNEL} "
+            f"completed trials after {attempted_trials} attempts."
+        )
+    return study
+
+
+# =========================
+# FINAL FIT / SAVE
+# =========================
+def fit_final_and_test(kernel, best_params, X_train, y_train, X_test, y_test):
+    scaler = StandardScaler()
+    X_train_scaled = scaler.fit_transform(X_train)
+    X_test_scaled = scaler.transform(X_test)
+
+    model = make_model(kernel, best_params)
+    model.fit(X_train_scaled, y_train)
+    pred_test = model.predict(X_test_scaled).ravel()
+
+    test_metrics = metrics_gpu(y_test, pred_test)
+    return test_metrics
+
+
+def save_kernel_result(
+    kernel,
+    best_params,
+    cv_rmse,
+    test_metrics,
+    total_trials,
+):
+    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+
+    json_path = RESULTS_DIR / f"{kernel}_best_hyperparameters.json"
+
+    json_path.write_text(
+        json.dumps(
+            {
+                "kernel": kernel,
+                "best_params": best_params,
+                "best_5_fold_cv_rmse": cv_rmse,
+                "total_study_trials": total_trials,
+                "test_metrics": test_metrics,
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
     )
 
-    best_results = {}
-    best_output_path = RESULTS_DIR / "best_hyperparameters.json"
-    for kernel, grid in KERNEL_GRIDS.items():
-        candidate_count = math.prod(len(values) for values in grid.values())
-        print(f"\nTuning {kernel.upper()} SVR ({candidate_count:,} combinations)")
-        best_parameters, best_cv_rmse, result_path = tune_kernel(
+    print(f"Saved: {json_path}")
+
+
+# =========================
+# MAIN
+# =========================
+def main():
+    if not KERNELS_TO_TUNE:
+        raise ValueError("KERNELS_TO_TUNE must contain at least one kernel.")
+    invalid_kernels = [
+        kernel
+        for kernel in KERNELS_TO_TUNE
+        if kernel not in {"linear", "rbf", "poly", "sigmoid"}
+    ]
+    if invalid_kernels:
+        raise ValueError(f"Unknown kernels in KERNELS_TO_TUNE: {invalid_kernels}")
+    if TRIALS_PER_KERNEL < 1:
+        raise ValueError("TRIALS_PER_KERNEL must be at least 1.")
+
+    print(f"GPU: {gpu_info()}")
+    print(f"Kernels selected for this run: {KERNELS_TO_TUNE}")
+
+    X_train_np, y_train_np, X_test_np, y_test_np = load_data()
+
+    # Move once to GPU.
+    X_train = cp.asarray(X_train_np, dtype=GPU_DTYPE)
+    y_train = cp.asarray(y_train_np, dtype=GPU_DTYPE).ravel()
+    X_test = cp.asarray(X_test_np, dtype=GPU_DTYPE)
+    y_test = cp.asarray(y_test_np, dtype=GPU_DTYPE).ravel()
+
+    folds = make_kfold_indices(len(X_train_np), CV_FOLDS, SEED)
+
+    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+
+    summary = {}
+
+    for kernel in KERNELS_TO_TUNE:
+        print("\n" + "=" * 80)
+        print(f"TUNING {kernel.upper()} KERNEL")
+        print("=" * 80)
+
+        t0 = time.time()
+        study = run_bayesian_search(
             kernel,
-            grid,
-            X_train_gpu,
-            y_train_gpu,
+            X_train,
+            y_train,
             folds,
         )
+        best_params = model_params_from_trial(
+            kernel,
+            study.best_trial.params,
+        )
+        best_cv_rmse = float(study.best_value)
 
-        final_model = make_model(kernel, best_parameters)
-        final_model.fit(X_train_gpu, y_train_gpu)
-        test_predictions = final_model.predict(X_test_gpu)
-        test_metrics = calculate_metrics(y_test_gpu, test_predictions)
+        print(f"Best 5-fold CV RMSE: {best_cv_rmse:.6f}")
+        print("Best hyperparameters:")
+        for k, v in best_params.items():
+            print(f"  {k:10s} = {v}")
 
-        best_results[kernel] = {
-            "kernel": kernel,
-            **best_parameters,
-            "best_5_fold_cv_rmse": best_cv_rmse,
-            "test_metrics": test_metrics,
-            "cv_results_csv": str(result_path.relative_to(ROOT_DIR)),
-        }
-        best_output_path.write_text(
-            json.dumps(best_results, indent=2),
-            encoding="utf-8",
+        test_metrics = fit_final_and_test(
+            kernel, best_params, X_train, y_train, X_test, y_test
         )
 
-        print(f"\nBest {kernel.upper()} parameters:")
-        print(json.dumps(best_parameters, indent=2))
-        print(f"Best 5-fold CV RMSE: {best_cv_rmse:.4f} µg/m³")
         print(
-            "Test metrics: "
-            f"R² = {test_metrics['r2']:.4f} | "
-            f"RMSE = {test_metrics['rmse']:.4f} µg/m³ | "
-            f"MAE = {test_metrics['mae']:.4f} µg/m³"
+            f"Test metrics: R2={test_metrics['r2']:.6f} | "
+            f"RMSE={test_metrics['rmse']:.6f} | "
+            f"MAE={test_metrics['mae']:.6f}"
         )
-        del final_model
 
-    print(f"\nBest settings saved to: {best_output_path}")
-    print(f"Per-combination CV scores saved under: {RESULTS_DIR}")
+        save_kernel_result(
+            kernel=kernel,
+            best_params=best_params,
+            cv_rmse=best_cv_rmse,
+            test_metrics=test_metrics,
+            total_trials=len(study.trials),
+        )
+
+        summary[kernel] = {
+            "kernel": kernel,
+            "best_params": best_params,
+            "best_5_fold_cv_rmse": best_cv_rmse,
+            "total_study_trials": len(study.trials),
+            "test_metrics": test_metrics,
+            "seconds": round(time.time() - t0, 2),
+        }
+
+    summary_path = RESULTS_DIR / "best_hyperparameters_summary.json"
+    summary_path.write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    print(f"\nSummary saved to: {summary_path}")
 
 
 if __name__ == "__main__":
