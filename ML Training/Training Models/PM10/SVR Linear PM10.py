@@ -38,9 +38,9 @@ joblib.dump(scaler_X, os.path.join(saveModel_directory, 'PM10_Base_svr_linear_sc
 # 4. Initialize SVR with explicit hyperparameter control
 
 SVR_model_LINEAR = SVR(
-    kernel='linear',    # Radial Basis Function kernel
-    C=97.51354447994008,          # Penalty parameter C (controls support vector force cap)
-    epsilon=0.684205085264527,     # Epsilon-insensitive tube margin
+    kernel      =   'linear',    # Radial Basis Function kernel
+    C           =   99.88940889781699,          # Penalty parameter C (controls support vector force cap)
+    epsilon     =   0.0001358983059510275,     # Epsilon-insensitive tube margin
 )
 
 

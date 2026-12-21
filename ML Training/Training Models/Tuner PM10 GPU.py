@@ -1,11 +1,15 @@
+#Run inside WSL2 with rapids-SVR
+
 import json
 import time
 from pathlib import Path
 
 import cupy as cp
+import joblib
 import numpy as np
 import pandas as pd
 import optuna
+from cuml.ensemble import RandomForestRegressor
 from cuml.preprocessing import StandardScaler
 from cuml.svm import SVR
 
@@ -30,25 +34,32 @@ FEATURE_COLUMNS = [
 ]
 TARGET_COLUMN = "BAM_PM10"
 
-CV_FOLDS = 5
-MAX_ITER = 100_000
-TOLERANCE = 1e-3
+CV_FOLDS = 8  # Shared five-fold CV count for SVR and RFR.
+MAX_ITER = 200_000  # Maximum solver iterations per SVR fit.
+TOLERANCE = 1e-3  # SVR stopping threshold; smaller is stricter.
 
-# Increase this if you have free VRAM and want a bit more speed.
-CACHE_SIZE_MB = 1024.0
+# SVR kernel-cache limit in MiB of GPU memory (not total GPU VRAM).
+CACHE_SIZE_MB = 4024.0
 
 GPU_DTYPE = cp.float32
 SEED = 42
-# Target total of completed Bayesian trials for each kernel.
-TRIALS_PER_KERNEL = 100
+# Target total of completed Bayesian trials for each SVR kernel.
+TRIALS_PER_KERNEL = 200
 STUDY_DB_PATH = RESULTS_DIR / "optuna_studies.db"
 
 KERNELS_TO_TUNE = [ #delete the optuna_studies.db file if you want to change this list
-    "linear",
-    "rbf",
-    "poly",
-    "sigmoid",
+     "linear",
+     "rbf",
+     "poly",
+     "sigmoid",
 ]
+
+# Set to True to also tune a GPU-based Random Forest using Bayesian search.
+TUNE_RFR = True
+RFR_TRIALS = 40  # Target completed Bayesian trials for RFR.
+RFR_RESULTS_DIR = ROOT_DIR / "CSV_Results" / "PM10_RFR_Tuning"
+RFR_STUDY_DB_PATH = RFR_RESULTS_DIR / "optuna_studies_gpu.db"
+RFR_MODEL_PATH = ROOT_DIR / "Output Models" / "PM10_Base_rf_gpu_model.joblib"
 
 
 # =========================
@@ -152,6 +163,42 @@ def metrics_gpu(y_true, y_pred):
     return {"r2": r2, "rmse": rmse, "mae": mae}
 
 
+def suggest_rfr_params(trial):
+    return {
+        "n_estimators": trial.suggest_int("n_estimators", 100, 1200, step=100),
+        "max_depth": trial.suggest_categorical(
+            "max_depth",
+            [None, 1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 15, 20, 30],
+        ),
+        "max_features": trial.suggest_categorical(
+            "max_features",
+            ["sqrt", "log2", 0.5, 0.8, 2, 3, 4, 5, 6, 7, 8],
+        ),
+        "min_samples_split": trial.suggest_int("min_samples_split", 2, 20),
+        "min_samples_leaf": trial.suggest_int("min_samples_leaf", 1, 10),
+    }
+
+
+def evaluate_rfr_params(params, X_train, y_train, folds):
+    fold_scores = []
+
+    for tr_idx, val_idx in folds:
+        model = RandomForestRegressor(
+            random_state=SEED,
+            **params,
+        )
+        model.fit(X_train[tr_idx], y_train[tr_idx])
+        pred = model.predict(X_train[val_idx])
+        fold_rmse = rmse_gpu(y_train[val_idx], cp.asarray(pred).ravel())
+        if not np.isfinite(fold_rmse):
+            raise FloatingPointError(
+                f"RFR produced a non-finite RMSE for {params}."
+            )
+        fold_scores.append(fold_rmse)
+
+    return float(np.mean(fold_scores))
+
+
 def evaluate_params(kernel, params, X_train, y_train, folds):
     fold_scores = []
 
@@ -185,6 +232,86 @@ def evaluate_params(kernel, params, X_train, y_train, folds):
         del model, scaler, X_tr, X_val, pred
 
     return float(np.mean(fold_scores))
+
+
+def run_rfr_bayesian_search(X_train, y_train, folds):
+    RFR_RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+    study = optuna.create_study(
+        study_name="pm10-rfr-gpu",
+        storage=f"sqlite:///{RFR_STUDY_DB_PATH.as_posix()}",
+        load_if_exists=True,
+        direction="minimize",
+        sampler=optuna.samplers.TPESampler(seed=SEED),
+    )
+
+    def objective(trial):
+        params = suggest_rfr_params(trial)
+        return evaluate_rfr_params(params, X_train, y_train, folds)
+
+    completed_trials = sum(
+        trial.state == optuna.trial.TrialState.COMPLETE
+        for trial in study.trials
+    )
+    remaining_trials = max(0, RFR_TRIALS - completed_trials)
+    if remaining_trials:
+        study.optimize(
+            objective,
+            n_trials=remaining_trials,
+            n_jobs=1,
+            show_progress_bar=True,
+        )
+
+    completed_trials = sum(
+        trial.state == optuna.trial.TrialState.COMPLETE
+        for trial in study.trials
+    )
+    print(
+        f"RFR complete trials: {completed_trials}/{RFR_TRIALS} requested; "
+        f"total stored trials: {len(study.trials)}"
+    )
+    if completed_trials < RFR_TRIALS:
+        raise RuntimeError(
+            f"RFR reached only {completed_trials}/{RFR_TRIALS} "
+            "completed trials."
+        )
+    return study
+
+
+def fit_final_rfr_and_save(study, X_train, y_train, X_test, y_test):
+    best_params = dict(study.best_params)
+    model = RandomForestRegressor(
+        random_state=SEED,
+        **best_params,
+    )
+    model.fit(X_train, y_train)
+    pred = model.predict(X_test)
+
+    test_metrics = metrics_gpu(y_test, cp.asarray(pred).ravel())
+
+    RFR_MODEL_PATH.parent.mkdir(parents=True, exist_ok=True)
+    joblib.dump(model, RFR_MODEL_PATH)
+    result_path = RFR_RESULTS_DIR / "best_hyperparameters.json"
+    result_path.write_text(
+        json.dumps(
+            {
+                "model": "RandomForestRegressor",
+                "best_params": best_params,
+                "best_5_fold_cv_rmse": float(study.best_value),
+                "total_study_trials": len(study.trials),
+                "test_metrics": test_metrics,
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+    print(f"Best RFR hyperparameters: {best_params}")
+    print(
+        f"RFR test metrics: R2={test_metrics['r2']:.6f} | "
+        f"RMSE={test_metrics['rmse']:.6f} | "
+        f"MAE={test_metrics['mae']:.6f}"
+    )
+    print(f"Saved RFR model: {RFR_MODEL_PATH}")
+    print(f"Saved RFR results: {result_path}")
 
 
 # =========================
@@ -350,8 +477,10 @@ def save_kernel_result(
 # MAIN
 # =========================
 def main():
-    if not KERNELS_TO_TUNE:
-        raise ValueError("KERNELS_TO_TUNE must contain at least one kernel.")
+    if not KERNELS_TO_TUNE and not TUNE_RFR:
+        raise ValueError(
+            "Enable at least one SVR kernel or set TUNE_RFR = True."
+        )
     invalid_kernels = [
         kernel
         for kernel in KERNELS_TO_TUNE
@@ -359,8 +488,10 @@ def main():
     ]
     if invalid_kernels:
         raise ValueError(f"Unknown kernels in KERNELS_TO_TUNE: {invalid_kernels}")
-    if TRIALS_PER_KERNEL < 1:
+    if KERNELS_TO_TUNE and TRIALS_PER_KERNEL < 1:
         raise ValueError("TRIALS_PER_KERNEL must be at least 1.")
+    if TUNE_RFR and RFR_TRIALS < 1:
+        raise ValueError("RFR_TRIALS must be at least 1 when TUNE_RFR is enabled.")
 
     print(f"GPU: {gpu_info()}")
     print(f"Kernels selected for this run: {KERNELS_TO_TUNE}")
@@ -429,9 +560,27 @@ def main():
             "seconds": round(time.time() - t0, 2),
         }
 
-    summary_path = RESULTS_DIR / "best_hyperparameters_summary.json"
-    summary_path.write_text(json.dumps(summary, indent=2), encoding="utf-8")
-    print(f"\nSummary saved to: {summary_path}")
+    if TUNE_RFR:
+        print("\n" + "=" * 80)
+        print("TUNING RANDOM FOREST REGRESSOR")
+        print("=" * 80)
+        rfr_study = run_rfr_bayesian_search(
+            X_train,
+            y_train,
+            folds,
+        )
+        fit_final_rfr_and_save(
+            rfr_study,
+            X_train,
+            y_train,
+            X_test,
+            y_test,
+        )
+
+    if summary:
+        summary_path = RESULTS_DIR / "best_hyperparameters_summary.json"
+        summary_path.write_text(json.dumps(summary, indent=2), encoding="utf-8")
+        print(f"\nSummary saved to: {summary_path}")
 
 
 if __name__ == "__main__":

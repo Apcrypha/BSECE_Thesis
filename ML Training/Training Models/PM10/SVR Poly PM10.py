@@ -38,12 +38,12 @@ joblib.dump(scaler_X, os.path.join(saveModel_directory, 'PM10_Base_svr_poly_scal
 # 4. Initialize SVR with explicit hyperparameter control
 
 SVR_model_Poly = SVR(
-    kernel='poly',    #Polynomial kernel
-    degree=3,       # Degree of the polynomial kernel function
-    gamma='auto',  # Kernel coefficient for 'poly'
-    coef0=4.774825161317418,      # Independent term in polynomial kernel
-    C=53.28418877150701,          # Penalty parameter C (controls support vector force cap)
-    epsilon= 2.460801577809412,     # Epsilon-insensitive tube margin
+    kernel      =   'poly',    #Polynomial kernel
+    C           =   98.13255834457243,          # Penalty parameter C (controls support vector force cap)
+    epsilon     =   1.7467093492802597,     # Epsilon-insensitive tube margin
+    gamma       =   0.05057995066686595,  # Kernel coefficient for 'poly'
+    coef0       =   4.988456460045826,      # Independent term in polynomial kernel
+    degree      =   3,       # Degree of the polynomial kernel function
 )
 
 # 5. Train the SVR model on the scaled training dataset

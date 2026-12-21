@@ -10,13 +10,25 @@ To create a requirements run this inside the venv
 To install the requirements run this insidethe venv
     pip install -r requirements.txt
 
-## GPU SVR hyperparameter tuning (PM2.5)
+## PM2.5 hyperparameter tuning
 
-`Training Models/Tuner PM2.5 SVR GPU.py` exhaustively searches the linear,
-RBF, polynomial, and sigmoid SVR parameter grids using NVIDIA RAPIDS cuML and
-the CUDA GPU. It uses `PM2.5_Basic.csv` for five-fold CV and final fitting,
-then reports test metrics on `PM2.5_Meta.csv`. The train/test CSV paths are
-resolved relative to the script, so run location does not matter.
+`Training Models/Tuner PM2.5 SVR GPU.py` uses Optuna's Tree-structured
+Parzen Estimator (TPE) Bayesian optimizer to tune the linear, RBF, polynomial,
+and sigmoid SVR models with NVIDIA RAPIDS cuML and the CUDA GPU. It uses
+`PM2.5_Basic.csv` for five-fold CV and final fitting, then reports test metrics
+on `PM2.5_Meta.csv`. The train/test CSV paths are resolved relative to the
+script, so run location does not matter.
+
+An optional GPU Random Forest Regressor (RFR) search is also available. Set
+`TUNE_RFR = True` in the script to run 30 Bayesian trials for RFR after any
+enabled SVR searches. Set `KERNELS_TO_TUNE = []` to skip SVR entirely and run
+only RFR. The RFR uses cuML on the same PM2.5 training/test datasets and
+five-fold CV.
+Its study and JSON results are saved in
+`CSV_Results/PM2.5_RFR_Tuning/` (the GPU study uses
+`optuna_studies_gpu.db`), and the tuned model is saved as
+`Output Models/PM2.5_Base_rf_gpu_model.joblib`. Load this cuML model from the
+RAPIDS environment; it does not replace the existing scikit-learn CPU model.
 
 RAPIDS cuML runs on Linux or Windows 11 through WSL2, not the normal Windows
 Python interpreter. The RTX 4060 is visible in this project's WSL Ubuntu, so
@@ -40,14 +52,11 @@ Miniforge there first; from the project folder run
 `bash Miniforge3-Linux-x86_64.sh`, finish its prompts, and open a new WSL
 terminal before creating the environment.
 
-The exhaustive grids contain 26,532 parameter combinations (132,660 CV fits,
-plus four final fits), so the full search can still take time despite using a
-GPU. Results are saved in
-`CSV_Results/PM2.5_SVR_GPU_Tuning/`: one CSV per kernel with every CV score,
-plus `best_hyperparameters.json` with the selected settings and test metrics.
-The JSON parameters can be copied into the separate SVR training scripts.
-GPU/solver differences mean results should be similar, not guaranteed
-bit-for-bit identical to scikit-learn.
+`TRIALS_PER_KERNEL` controls the target completed Bayesian trials for each SVR
+kernel (default 100). Results are saved in
+`CSV_Results/PM2.5_SVR_GPU_Tuning/` as per-kernel JSON files and
+`best_hyperparameters_summary.json`. GPU/solver differences mean results may
+differ from scikit-learn.
 
 The PM10 GPU tuner (`Training Models/Tuner PM10 SVR GPU.py`) uses Optuna's
 Tree-structured Parzen Estimator (TPE) Bayesian optimizer with five-fold CV.
