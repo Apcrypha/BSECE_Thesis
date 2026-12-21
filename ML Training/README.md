@@ -48,6 +48,21 @@ The JSON parameters can be copied into the separate SVR training scripts.
 GPU/solver differences mean results should be similar, not guaranteed
 bit-for-bit identical to scikit-learn.
 
+The PM10 GPU tuner (`Training Models/Tuner PM10 SVR GPU.py`) exhaustively
+evaluates every configured combination using five-fold CV. It uses float32
+GPU arrays by default to take advantage of the RTX 4060's much stronger
+single-precision throughput; switch `GPU_DTYPE` to `cp.float64` if you need
+higher numerical precision, at a likely speed cost. Results may differ
+slightly between precisions. It writes a `<kernel>_best_hyperparameters.txt`
+checkpoint as soon as each kernel's CV search completes, before final test
+evaluation. If a later kernel fails, comment out completed kernels in
+`KERNELS_TO_TUNE` and run again to continue with the remaining kernels.
+The current RBF grid has 2,491,424 combinations. At the reported linear-search
+rate, that is roughly 419 hours before accounting for any speedup from
+float32; actual RBF time can differ. The RTX 4060 already reporting high GPU
+utilization does not mean it should be driven to a target temperature—do not
+try to heat the GPU to make the search faster.
+
 
 
 ## Run Tuner

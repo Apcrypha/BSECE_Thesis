@@ -1,0 +1,5 @@
+Kernel: linear
+Best hyperparameters:
+C = 100
+epsilon = 2.5
+Best 5-fold CV RMSE: 8.54261026 µg/m³
