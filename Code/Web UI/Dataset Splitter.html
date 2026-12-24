@@ -3,19 +3,20 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Stacked Ensemble Dataset Splitter (3-Way / 4-Way Holdout)</title>
+<title>Stacked Ensemble Dataset Splitter (2-Way Extrapolation + 1D Plot)</title>
 <style>
   :root {
     --bg: #0f172a;
     --card: #1e293b;
     --card-alt: #162032;
+    --plot-bg: #0b1220;
     --border: #334155;
     --text: #f1f5f9;
     --muted: #94a3b8;
     --accent: #38bdf8;
-    --basic: #3b82f6;
-    --meta: #a855f7;
-    --val: #10b981;
+    --basic: #38bdf8;
+    --meta: #d946ef;
+    --val: #22c55e;
     --test: #f59e0b;
     --danger: #ef4444;
   }
@@ -31,7 +32,7 @@
   }
 
   .container {
-    max-width: 1040px;
+    max-width: 1080px;
     margin: 0 auto;
     display: flex;
     flex-direction: column;
@@ -60,9 +61,9 @@
   }
 
   .mode-badge.three-set {
-    background: rgba(16, 185, 129, 0.15);
-    color: #34d399;
-    border-color: rgba(16, 185, 129, 0.4);
+    background: rgba(34, 197, 94, 0.15);
+    color: #4ade80;
+    border-color: rgba(34, 197, 94, 0.4);
   }
 
   .card {
@@ -100,7 +101,7 @@
     border: 1px solid var(--border);
     border-radius: 8px;
     padding: 8px 12px;
-    font-size: 0.92rem;
+    font-size: 0.9rem;
   }
 
   button {
@@ -127,9 +128,9 @@
     border: 1px solid rgba(245, 158, 11, 0.4);
   }
   button.warn-btn.active {
-    background: rgba(16, 185, 129, 0.2);
-    color: #34d399;
-    border-color: rgba(16, 185, 129, 0.45);
+    background: rgba(34, 197, 94, 0.2);
+    color: #4ade80;
+    border-color: rgba(34, 197, 94, 0.45);
   }
 
   .stats-bar {
@@ -178,6 +179,7 @@
     width: 46px;
     height: 24px;
     display: inline-block;
+    flex-shrink: 0;
   }
   .switch input { opacity: 0; width: 0; height: 0; }
   .slider-toggle {
@@ -206,7 +208,7 @@
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 14px;
+    gap: 12px;
     margin-top: 12px;
     padding: 12px;
     border-radius: 8px;
@@ -219,10 +221,10 @@
   }
 
   /* Fixed widths to eliminate slider jitter */
-  #extTotalSlider { width: 160px; flex-shrink: 0; }
+  #extTotalSlider { width: 155px; flex-shrink: 0; }
   #extTotalPctDisplay {
     display: inline-block;
-    width: 40px;
+    width: 38px;
     text-align: right;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
@@ -230,12 +232,12 @@
   }
   #extTotalRowsDisplay {
     display: inline-block;
-    width: 88px;
+    width: 215px;
     text-align: left;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
     color: var(--muted);
-    font-size: 0.88rem;
+    font-size: 0.86rem;
   }
 
   /* Split Rows */
@@ -247,7 +249,7 @@
 
   .split-item {
     display: grid;
-    grid-template-columns: 74px 1fr 1fr;
+    grid-template-columns: 74px 1fr 1.18fr;
     align-items: center;
     gap: 16px;
     padding: 14px 16px;
@@ -261,7 +263,7 @@
     border-style: dashed;
   }
 
-  @media (max-width: 780px) {
+  @media (max-width: 820px) {
     .split-item { grid-template-columns: 1fr; }
   }
 
@@ -297,6 +299,7 @@
     justify-content: space-between;
     gap: 8px;
     font-size: 0.9rem;
+    flex-wrap: wrap;
   }
   .slider-row {
     display: flex;
@@ -326,7 +329,7 @@
   .num-readout {
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
-    font-size: 0.84rem;
+    font-size: 0.83rem;
     color: var(--muted);
   }
   .num-readout strong { color: var(--text); }
@@ -347,6 +350,105 @@
     font-size: 0.88rem;
   }
 
+  /* 1D Scatterplot Styles */
+  .plot-body {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .plot-body.hidden { display: none; }
+
+  .plot-controls {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: var(--card-alt);
+    border: 1px solid var(--border);
+    font-size: 0.88rem;
+  }
+  .plot-note {
+    font-size: 0.83rem;
+    color: #fbbf24;
+    background: rgba(245, 158, 11, 0.1);
+    border: 1px solid rgba(245, 158, 11, 0.3);
+    border-radius: 8px;
+    padding: 8px 12px;
+    display: none;
+  }
+  .canvas-wrap {
+    position: relative;
+    width: 100%;
+    border-radius: 10px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    background: var(--plot-bg);
+  }
+  #distCanvas {
+    display: block;
+    width: 100%;
+    height: 315px;
+    cursor: crosshair;
+  }
+  .plot-tooltip {
+    position: absolute;
+    pointer-events: none;
+    display: none;
+    background: rgba(15, 23, 42, 0.96);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 11px;
+    font-size: 0.8rem;
+    color: var(--text);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+    z-index: 10;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .plot-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    font-size: 0.84rem;
+    color: var(--muted);
+  }
+  .legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .legend-swatch {
+    width: 12px;
+    height: 12px;
+    border-radius: 3px;
+    display: inline-block;
+  }
+  .plot-summary-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 10px;
+  }
+  .range-card {
+    background: var(--card-alt);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+    font-size: 0.82rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .range-card strong {
+    display: block;
+    margin-bottom: 3px;
+    font-size: 0.86rem;
+  }
+  .range-card span {
+    display: block;
+    color: var(--muted);
+  }
+
   .downloads {
     display: flex;
     flex-wrap: wrap;
@@ -363,7 +465,7 @@
     font-weight: 700;
     font-size: 0.9rem;
     color: #0f172a;
-    background: #34d399;
+    background: #4ade80;
   }
   .dl-skipped {
     display: inline-flex;
@@ -397,7 +499,7 @@
     <div id="columnPills" class="col-pills"></div>
   </div>
 
-  <!-- STEP 2: EXTRAPOLATION SETTINGS -->
+  <!-- STEP 2: TWO-WAY EXTRAPOLATION SETTINGS -->
   <div class="card">
     <div class="card-header">
       <div class="switch-wrap">
@@ -405,18 +507,18 @@
           <input type="checkbox" id="extrapToggle" checked>
           <span class="slider-toggle"></span>
         </label>
-        <span>2. Extrapolation Pool</span>
+        <span>2. Two-Way Extrapolation Pool (Low + High Tails)</span>
       </div>
-      <span id="extRuleText" class="num-readout">Rule: <strong>Testing &gt; Validation &gt; Meta Learner</strong></span>
+      <span id="extRuleText" class="num-readout">Rule: <strong>Testing &gt; Validation &gt; Meta Learner</strong> (balanced Low/High)</span>
     </div>
 
     <div id="extControlsBox" class="ext-controls">
       <label for="extTotalSlider"><strong>Extrapolation Allocation:</strong></label>
       <input type="range" id="extTotalSlider" min="1" max="60" value="10">
       <span id="extTotalPctDisplay">10%</span>
-      <span id="extTotalRowsDisplay">(0 rows)</span>
+      <span id="extTotalRowsDisplay">(0L + 0H = 0 rows)</span>
 
-      <label for="extColSelect" style="margin-left:auto;"><strong>Sort / Extrapolation Column:</strong></label>
+      <label for="extColSelect" style="margin-left:auto;"><strong>Extrapolation Column:</strong></label>
       <select id="extColSelect"></select>
     </div>
   </div>
@@ -454,9 +556,9 @@
         </div>
         <div class="control-block">
           <div class="control-top">
-            <span class="num-readout">Extrapolation Share: <strong>0% (In-Range Only)</strong></span>
+            <span class="num-readout">Extrapolation Share: <strong>0% (Middle In-Range Only)</strong></span>
           </div>
-          <div class="num-readout">Receives non-extrapolation rows only so base learners cannot memorize extreme spikes.</div>
+          <div class="num-readout" style="white-space:normal;">Receives middle in-range values only so base learners cannot memorize low or high tail extremes.</div>
         </div>
       </div>
 
@@ -482,7 +584,7 @@
         <div class="control-block" id="extBlock-meta">
           <div class="control-top">
             <span>Extrapolation Share</span>
-            <span class="num-readout" id="extReadout-meta"><strong>15%</strong> (0 ext / 0 rand)</span>
+            <span class="num-readout" id="extReadout-meta"><strong>15%</strong> (0 ext: 0L/0H | 0 rand)</span>
           </div>
           <div class="slider-row">
             <input type="range" id="extSlider-meta" min="0" max="100" value="15">
@@ -513,7 +615,7 @@
         <div class="control-block" id="extBlock-val">
           <div class="control-top">
             <span>Extrapolation Share</span>
-            <span class="num-readout" id="extReadout-val"><strong>35%</strong> (0 ext / 0 rand)</span>
+            <span class="num-readout" id="extReadout-val"><strong>35%</strong> (0 ext: 0L/0H | 0 rand)</span>
           </div>
           <div class="slider-row">
             <input type="range" id="extSlider-val" min="0" max="100" value="35">
@@ -544,7 +646,7 @@
         <div class="control-block" id="extBlock-test">
           <div class="control-top">
             <span>Extrapolation Share</span>
-            <span class="num-readout" id="extReadout-test"><strong>50%</strong> (0 ext / 0 rand)</span>
+            <span class="num-readout" id="extReadout-test"><strong>50%</strong> (0 ext: 0L/0H | 0 rand)</span>
           </div>
           <div class="slider-row">
             <input type="range" id="extSlider-test" min="0" max="100" value="50">
@@ -557,10 +659,47 @@
     <div id="capacityWarning" class="warning-banner"></div>
   </div>
 
-  <!-- STEP 4: GENERATE & DOWNLOAD -->
+  <!-- STEP 4: 1D SORTED SCATTERPLOT -->
   <div class="card">
     <div class="card-header">
-      <h2 class="card-title">4. Generate Split CSV Files</h2>
+      <div class="switch-wrap">
+        <label class="switch">
+          <input type="checkbox" id="plotToggle" checked>
+          <span class="slider-toggle"></span>
+        </label>
+        <span>4. 1D Sorted Distribution Plot</span>
+      </div>
+      <button id="downloadPlotBtn" class="secondary">Save Plot PNG</button>
+    </div>
+
+    <div id="plotBody" class="plot-body">
+      <div class="plot-controls">
+        <label for="plotColSelect"><strong>Plot Column:</strong></label>
+        <select id="plotColSelect"></select>
+
+        <label for="plotAxisMode"><strong>X-Axis Scale:</strong></label>
+        <select id="plotAxisMode">
+          <option value="value">Actual Value (1D Number Line)</option>
+          <option value="rank">Sorted Evenly (Equal Point Spacing)</option>
+        </select>
+      </div>
+
+      <div id="plotMismatchNote" class="plot-note"></div>
+
+      <div class="canvas-wrap" id="canvasWrap">
+        <canvas id="distCanvas"></canvas>
+        <div id="plotTooltip" class="plot-tooltip"></div>
+      </div>
+
+      <div id="plotLegend" class="plot-legend"></div>
+      <div id="plotSummaryGrid" class="plot-summary-grid"></div>
+    </div>
+  </div>
+
+  <!-- STEP 5: GENERATE & DOWNLOAD -->
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">5. Generate Split CSV Files</h2>
     </div>
     <div class="row">
       <label for="prefixInput"><strong>Dataset Prefix:</strong></label>
@@ -574,12 +713,22 @@
 <script>
 (() => {
   const CIRCUMFERENCE = 2 * Math.PI * 27; // 169.646
+  const FOLLOW_EXT_VALUE = "__FOLLOW_EXT__";
+
+  const COLORS = {
+    basic: "#38bdf8",
+    meta: "#d946ef",
+    val: "#22c55e",
+    test: "#f59e0b"
+  };
 
   // State
   let rawHeaders = [];
   let rawRows = [];
   let activeCols = new Set();
   let validRows = [];
+  let activeBlobUrls = [];
+  let renderedPoints = [];
 
   // Default 4-set percentages (sum = 100)
   let totPct = { basic: 50, meta: 25, val: 15, test: 10 };
@@ -615,9 +764,44 @@
   const resetDefaultsBtn = document.getElementById("resetDefaultsBtn");
   const capacityWarning = document.getElementById("capacityWarning");
 
+  // Plot DOM References
+  const plotToggle = document.getElementById("plotToggle");
+  const plotBody = document.getElementById("plotBody");
+  const plotColSelect = document.getElementById("plotColSelect");
+  const plotAxisMode = document.getElementById("plotAxisMode");
+  const plotMismatchNote = document.getElementById("plotMismatchNote");
+  const canvasWrap = document.getElementById("canvasWrap");
+  const distCanvas = document.getElementById("distCanvas");
+  const plotTooltip = document.getElementById("plotTooltip");
+  const plotLegend = document.getElementById("plotLegend");
+  const plotSummaryGrid = document.getElementById("plotSummaryGrid");
+  const downloadPlotBtn = document.getElementById("downloadPlotBtn");
+
   const prefixInput = document.getElementById("prefixInput");
   const generateBtn = document.getElementById("generateBtn");
   const downloadArea = document.getElementById("downloadArea");
+
+  // Deterministic pseudo-random helper for stable dot jitter across redraws
+  function seededJitter(seed) {
+    const x = Math.sin(seed * 12.9898 + 78.233) * 43758.5453;
+    return (x - Math.floor(x)) * 2 - 1; // [-1, 1]
+  }
+
+  function formatNum(v) {
+    if (!Number.isFinite(v)) return "—";
+    const abs = Math.abs(v);
+    if (abs >= 100) return v.toFixed(1);
+    if (abs >= 10) return v.toFixed(2);
+    return v.toFixed(3);
+  }
+
+  function hexToRgba(hex, alpha) {
+    const clean = hex.replace("#", "");
+    const r = parseInt(clean.substring(0, 2), 16);
+    const g = parseInt(clean.substring(2, 4), 16);
+    const b = parseInt(clean.substring(4, 6), 16);
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+  }
 
   // CSV Parser (handles quoted fields & trimmed headers)
   function parseCSV(text) {
@@ -678,7 +862,7 @@
       ? `Total Raw Rows: <strong>${rawRows.length}</strong> | Valid Clean Rows (in active columns): <strong>${validRows.length}</strong> | Skipped Rows: <strong>${skipped}</strong>`
       : `No CSV loaded yet.`;
 
-    refreshExtColumnDropdown();
+    refreshColumnDropdowns();
     updateUI();
   }
 
@@ -706,21 +890,50 @@
     });
   }
 
-  function refreshExtColumnDropdown() {
-    const prev = extColSelect.value;
-    extColSelect.innerHTML = "";
+  function refreshColumnDropdowns() {
     const activeArr = rawHeaders.filter(h => activeCols.has(h));
+
+    const prevExt = extColSelect.value;
+    extColSelect.innerHTML = "";
     activeArr.forEach(col => {
       const opt = document.createElement("option");
       opt.value = col;
       opt.textContent = col;
       extColSelect.appendChild(opt);
     });
-    if (activeArr.includes(prev)) {
-      extColSelect.value = prev;
+    if (activeArr.includes(prevExt)) {
+      extColSelect.value = prevExt;
     } else if (activeArr.length > 0) {
       extColSelect.value = activeArr[activeArr.length - 1];
     }
+
+    const prevPlot = plotColSelect.value || FOLLOW_EXT_VALUE;
+    plotColSelect.innerHTML = "";
+    const followOpt = document.createElement("option");
+    followOpt.value = FOLLOW_EXT_VALUE;
+    followOpt.textContent = extColSelect.value
+      ? `Same as Extrapolation (${extColSelect.value})`
+      : "Same as Extrapolation Column";
+    plotColSelect.appendChild(followOpt);
+
+    activeArr.forEach(col => {
+      const opt = document.createElement("option");
+      opt.value = col;
+      opt.textContent = col;
+      plotColSelect.appendChild(opt);
+    });
+
+    if (prevPlot === FOLLOW_EXT_VALUE || activeArr.includes(prevPlot)) {
+      plotColSelect.value = prevPlot;
+    } else {
+      plotColSelect.value = FOLLOW_EXT_VALUE;
+    }
+  }
+
+  function getSelectedPlotColName() {
+    const val = plotColSelect.value;
+    if (!val || val === FOLLOW_EXT_VALUE) return extColSelect.value;
+    return val;
   }
 
   // Rebalance the 4 total dataset sliders so sum === 100
@@ -735,10 +948,7 @@
     const lockedSum = lockedOthers.reduce((acc, k) => acc + totPct[k], 0);
     const unlockedMinSum = unlockedOthers.reduce((acc, k) => acc + minVal[k], 0);
 
-    if (unlockedOthers.length === 0) {
-      // Cannot change because all other sliders are locked
-      return;
-    }
+    if (unlockedOthers.length === 0) return;
 
     const maxAllowed = 100 - lockedSum - unlockedMinSum;
     const clamped = Math.max(minVal[changedKey], Math.min(maxAllowed, Math.round(desiredVal)));
@@ -761,7 +971,6 @@
       }
     });
 
-    // Fix any rounding discrepancy
     const diff = 100 - keys.reduce((a, k) => a + totPct[k], 0);
     if (diff !== 0) {
       const adjustKey = unlockedOthers.find(k => totPct[k] + diff >= minVal[k]) || changedKey;
@@ -772,14 +981,10 @@
     updateUI();
   }
 
-  // Ensure extrapolation shares match whether Testing is 0% (3-set) or >0% (4-set)
   function syncExtrapolationWithTestingState() {
     if (totPct.test === 0) {
-      if (extShare.test > 0) {
-        savedExtShare = { ...extShare };
-      }
+      if (extShare.test > 0) savedExtShare = { ...extShare };
       extShare.test = 0;
-      // Enforce Validation > Meta Learner summing to 100%
       if (extShare.val + extShare.meta !== 100 || extShare.val <= extShare.meta) {
         const totalTwo = extShare.val + extShare.meta;
         let v = totalTwo > 0 ? Math.round((extShare.val / totalTwo) * 100) : 65;
@@ -789,18 +994,16 @@
       }
     } else {
       savedTestTot = totPct.test;
-      // If Testing was just re-enabled from 0% and extShare.test was 0, restore valid 3-way order
       if (extShare.test === 0 && savedExtShare.test >= 35) {
         extShare = { ...savedExtShare };
       }
     }
   }
 
-  // Rebalance Extrapolation shares (sum = 100, Testing > Validation > Meta when Testing > 0; Validation > Meta when Testing == 0)
   function rebalanceExtrap(changedKey, desiredVal) {
     const v = Math.round(desiredVal);
 
-    // 3-SET MODE (Testing allocation is 0%) -> Only Validation and Meta share 100%, Validation > Meta
+    // 3-SET MODE (Testing allocation is 0%) -> Validation > Meta summing to 100%
     if (totPct.test === 0) {
       extShare.test = 0;
       if (extLock.val || extLock.meta) return;
@@ -820,8 +1023,6 @@
     // 4-SET MODE (Testing allocation > 0%)
     if (changedKey === "test") {
       if (extLock.val && extLock.meta) return;
-
-      // Allow sliding Testing extrapolation share to 0% if dragged below 18%
       if (v < 18 && !extLock.val && !extLock.meta) {
         extShare.test = 0;
         extShare.val = 65;
@@ -829,10 +1030,8 @@
         updateUI();
         return;
       }
-
       let t = Math.max(35, Math.min(97, v));
       if (extLock.val) {
-        // t > val and m = 100 - t - val >= 1 and val > m
         const minT = Math.max(extShare.val + 1, 100 - 2 * extShare.val + 1);
         const maxT = 99 - extShare.val;
         if (minT > maxT) return;
@@ -848,15 +1047,12 @@
         extShare.test = t;
         extShare.val = 100 - t - m;
       } else {
-        // Neither val nor meta locked: rebalance proportionally while enforcing t > val > meta >= 1
         const rem = 100 - t;
         const prevPair = extShare.val + extShare.meta;
         let valShare = prevPair > 0 ? Math.round(rem * (extShare.val / prevPair)) : Math.ceil(rem * 0.65);
-
         const minVal = Math.floor(rem / 2) + 1;
         const maxVal = Math.min(t - 1, rem - 1);
         valShare = Math.max(minVal, Math.min(maxVal, valShare));
-
         extShare.test = t;
         extShare.val = valShare;
         extShare.meta = rem - valShare;
@@ -887,7 +1083,6 @@
           extShare.val = valNew;
           extShare.test = 100 - valNew - m;
         } else {
-          // Adjust test & meta proportionally around valNew while keeping test > valNew > meta >= 1
           const minTest = Math.max(valNew + 1, 100 - 2 * valNew + 1);
           const maxTest = 99 - valNew;
           if (minTest > maxTest) return;
@@ -940,12 +1135,38 @@
     updateUI();
   }
 
-  // Compute exact row counts for each partition
+  // Evenly balance low and high extrapolation row counts per partition & globally
+  function computeSymmetricExtSplit(extRows) {
+    let lowTotal = 0;
+    let highTotal = 0;
+    const perSet = {
+      meta: { low: 0, high: 0 },
+      val: { low: 0, high: 0 },
+      test: { low: 0, high: 0 }
+    };
+
+    ["test", "val", "meta"].forEach(k => {
+      const total = extRows[k] || 0;
+      const half = Math.floor(total / 2);
+      const rem = total - 2 * half;
+      if (rem === 0) {
+        perSet[k] = { low: half, high: half };
+      } else if (lowTotal <= highTotal) {
+        perSet[k] = { low: half + 1, high: half };
+      } else {
+        perSet[k] = { low: half, high: half + 1 };
+      }
+      lowTotal += perSet[k].low;
+      highTotal += perSet[k].high;
+    });
+
+    return { perSet, lowTotal, highTotal };
+  }
+
   function computeRowPlan() {
     const N = validRows.length;
     const isThreeSet = totPct.test === 0;
 
-    // Total rows per partition (exact sum = N)
     const totRows = {
       basic: Math.round(N * (totPct.basic / 100)),
       meta: Math.round(N * (totPct.meta / 100)),
@@ -957,7 +1178,6 @@
       totRows.basic += (N - totSum);
     }
 
-    // Extrapolation pool rows
     const extPoolRows = extEnabled ? Math.round(N * (extPoolPct / 100)) : 0;
     const extRows = { basic: 0, meta: 0, val: 0, test: 0 };
 
@@ -973,6 +1193,8 @@
       }
     }
 
+    const sym = computeSymmetricExtSplit(extRows);
+
     const randRows = {
       basic: totRows.basic,
       meta: totRows.meta - extRows.meta,
@@ -980,13 +1202,19 @@
       test: isThreeSet ? 0 : (totRows.test - extRows.test)
     };
 
-    return { N, isThreeSet, totRows, extPoolRows, extRows, randRows };
+    return { N, isThreeSet, totRows, extPoolRows, extRows, sym, randRows };
   }
 
   function updateUI() {
     const plan = computeRowPlan();
 
-    // Update Mode Badge & Skip Testing Toggle Button
+    // Sync "Same as Extrapolation (...)" dropdown text
+    if (plotColSelect.options.length > 0 && plotColSelect.options[0].value === FOLLOW_EXT_VALUE) {
+      plotColSelect.options[0].textContent = extColSelect.value
+        ? `Same as Extrapolation (${extColSelect.value})`
+        : "Same as Extrapolation Column";
+    }
+
     if (plan.isThreeSet) {
       splitModeBadge.textContent = "3-Set Mode (Testing Skipped at 0%)";
       splitModeBadge.classList.add("three-set");
@@ -1007,14 +1235,14 @@
     extControlsBox.classList.toggle("disabled", !extEnabled);
     extTotalSlider.value = extPoolPct;
     extTotalPctDisplay.textContent = `${extPoolPct}%`;
-    extTotalRowsDisplay.textContent = `(${plan.extPoolRows} rows)`;
+    extTotalRowsDisplay.textContent = `(${plan.sym.lowTotal}L + ${plan.sym.highTotal}H = ${plan.extPoolRows} rows)`;
 
     if (!extEnabled) {
-      extRuleText.innerHTML = `Extrapolation: <strong>Disabled (100% Random Stratified Split)</strong>`;
+      extRuleText.innerHTML = `Extrapolation: <strong>Disabled (100% Random Split)</strong>`;
     } else if (plan.isThreeSet || extShare.test === 0) {
-      extRuleText.innerHTML = `Rule: <strong>Validation &gt; Meta Learner</strong> (Testing = 0%)`;
+      extRuleText.innerHTML = `Rule: <strong>Validation &gt; Meta Learner</strong> (2-Way Low/High, Testing = 0%)`;
     } else {
-      extRuleText.innerHTML = `Rule: <strong>Testing &gt; Validation &gt; Meta Learner</strong>`;
+      extRuleText.innerHTML = `Rule: <strong>Testing &gt; Validation &gt; Meta Learner</strong> (2-Way Low/High)`;
     }
 
     // Update 4 Rings & Total Sliders
@@ -1038,16 +1266,17 @@
       block.classList.toggle("ext-sub-disabled", !extEnabled || isTestDisabled);
 
       const sPct = extEnabled ? extShare[k] : 0;
+      const p = plan.sym.perSet[k];
       document.getElementById(`extSlider-${k}`).value = sPct;
       document.getElementById(`extReadout-${k}`).innerHTML =
-        `<strong>${sPct}%</strong> (${plan.extRows[k]} ext / ${Math.max(0, plan.randRows[k])} rand)`;
+        `<strong>${sPct}%</strong> (${plan.extRows[k]} ext: ${p.low}L/${p.high}H | ${Math.max(0, plan.randRows[k])} rand)`;
 
       const lockBtn = document.getElementById(`extLock-${k}`);
       lockBtn.textContent = extLock[k] ? "Locked" : "Lock";
       lockBtn.classList.toggle("locked", extLock[k]);
     });
 
-    // Capacity Warning Check (extrapolation rows cannot exceed total partition rows)
+    // Capacity Warning Check
     const overflows = [];
     ["meta", "val", "test"].forEach(k => {
       if (plan.randRows[k] < 0) {
@@ -1062,7 +1291,474 @@
     } else {
       capacityWarning.style.display = "none";
     }
+
+    // Toggle & Refresh 1D Scatterplot
+    plotBody.classList.toggle("hidden", !plotToggle.checked);
+    if (plotToggle.checked) {
+      renderPlot(plan);
+    }
   }
+
+  // Assign each valid row to its exact 2-way extrapolation band based on the extrapolation column
+  function assignSymmetricBands(plan) {
+    const extColName = extColSelect.value;
+    const extColIdx = rawHeaders.indexOf(extColName);
+    const N = validRows.length;
+
+    const entries = validRows.map((row, idx) => ({
+      row,
+      origIdx: idx,
+      extVal: extColIdx !== -1 ? Number(row[extColIdx]) : 0
+    }));
+
+    // Sort ascending by extrapolation column (left = lowest, right = highest)
+    entries.sort((a, b) => a.extVal - b.extVal);
+
+    const tLow = extEnabled ? plan.sym.perSet.test.low : 0;
+    const vLow = extEnabled ? plan.sym.perSet.val.low : 0;
+    const mLow = extEnabled ? plan.sym.perSet.meta.low : 0;
+    const mHigh = extEnabled ? plan.sym.perSet.meta.high : 0;
+    const vHigh = extEnabled ? plan.sym.perSet.val.high : 0;
+    const tHigh = extEnabled ? plan.sym.perSet.test.high : 0;
+
+    const lowTotal = tLow + vLow + mLow;
+    const highTotal = mHigh + vHigh + tHigh;
+    const highStart = N - highTotal;
+
+    const bands = {
+      testLow: entries.slice(0, tLow),
+      valLow: entries.slice(tLow, tLow + vLow),
+      metaLow: entries.slice(tLow + vLow, lowTotal),
+      basic: entries.slice(lowTotal, highStart),
+      metaHigh: entries.slice(highStart, highStart + mHigh),
+      valHigh: entries.slice(highStart + mHigh, highStart + mHigh + vHigh),
+      testHigh: entries.slice(highStart + mHigh + vHigh, N)
+    };
+
+    const labelMap = {
+      testLow: { key: "test", label: "Testing (Low)", color: COLORS.test },
+      valLow: { key: "val", label: "Validation (Low)", color: COLORS.val },
+      metaLow: { key: "meta", label: "Meta Learner (Low)", color: COLORS.meta },
+      basic: { key: "basic", label: "Basic Learner", color: COLORS.basic },
+      metaHigh: { key: "meta", label: "Meta Learner (High)", color: COLORS.meta },
+      valHigh: { key: "val", label: "Validation (High)", color: COLORS.val },
+      testHigh: { key: "test", label: "Testing (High)", color: COLORS.test }
+    };
+
+    const bandByOrigIdx = new Array(N);
+    Object.keys(bands).forEach(bName => {
+      const info = labelMap[bName];
+      bands[bName].forEach(item => {
+        bandByOrigIdx[item.origIdx] = { bandName: bName, ...info };
+      });
+    });
+
+    return { entries, bands, bandByOrigIdx, counts: { tLow, vLow, mLow, mHigh, vHigh, tHigh, lowTotal, highTotal } };
+  }
+
+  // Render HiDPI 1D Sorted Scatterplot with vertical separation lines & value ranges only
+  function renderPlot(plan) {
+    const dpr = window.devicePixelRatio || 1;
+    const cssWidth = Math.max(340, canvasWrap.clientWidth || 960);
+    const cssHeight = 315;
+
+    distCanvas.width = Math.round(cssWidth * dpr);
+    distCanvas.height = Math.round(cssHeight * dpr);
+    distCanvas.style.width = `${cssWidth}px`;
+    distCanvas.style.height = `${cssHeight}px`;
+
+    const ctx = distCanvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, cssWidth, cssHeight);
+
+    ctx.fillStyle = "#0b1220";
+    ctx.fillRect(0, 0, cssWidth, cssHeight);
+
+    renderedPoints = [];
+    plotTooltip.style.display = "none";
+
+    if (validRows.length === 0) {
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "600 14px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("Load a valid CSV dataset in Step 1 to display the 1D sorted scatterplot.", cssWidth / 2, cssHeight / 2);
+      plotLegend.innerHTML = "";
+      plotSummaryGrid.innerHTML = "";
+      plotMismatchNote.style.display = "none";
+      return;
+    }
+
+    const extColName = extColSelect.value;
+    const plotColName = getSelectedPlotColName();
+    const plotColIdx = rawHeaders.indexOf(plotColName);
+    const axisMode = plotAxisMode.value; // "value" or "rank"
+    const isSameCol = (plotColName === extColName);
+    const showTest = extEnabled && !plan.isThreeSet && plan.extRows.test > 0;
+
+    if (!isSameCol && extEnabled) {
+      plotMismatchNote.style.display = "block";
+      plotMismatchNote.innerHTML = `Showing sorted values of <strong>${plotColName}</strong> colored by the 2-way extrapolation split defined on <strong>${extColName}</strong>. Vertical zone separation lines are displayed when Plot Column matches the Extrapolation Column.`;
+    } else {
+      plotMismatchNote.style.display = "none";
+    }
+
+    const assigned = assignSymmetricBands(plan);
+
+    // Prepare points sorted by plot column (left = lowest, right = highest)
+    const plotData = validRows.map((row, origIdx) => ({
+      val: Number(row[plotColIdx]),
+      origIdx,
+      band: assigned.bandByOrigIdx[origIdx]
+    }));
+    plotData.sort((a, b) => a.val - b.val);
+
+    const N = plotData.length;
+    const minVal = plotData[0].val;
+    const maxVal = plotData[N - 1].val;
+
+    const padLeft = 52;
+    const padRight = 52;
+    const padTop = 74;
+    const padBottom = 42;
+    const plotW = cssWidth - padLeft - padRight;
+    const plotH = cssHeight - padTop - padBottom;
+    const baselineY = padTop + plotH * 0.54;
+    const jitterHalfH = Math.min(54, plotH * 0.34);
+
+    // Coordinate mapping helpers
+    const valMinPad = minVal === maxVal ? minVal - 1 : minVal;
+    const valMaxPad = minVal === maxVal ? maxVal + 1 : maxVal;
+    const mapValueX = (v) => padLeft + ((v - valMinPad) / (valMaxPad - valMinPad)) * plotW;
+    const mapRankX = (idx) => (N <= 1 ? padLeft + plotW / 2 : padLeft + (idx / (N - 1)) * plotW);
+    const mapBoundaryX = (leftIdx, rightIdx) => {
+      if (axisMode === "rank") {
+        return padLeft + (((leftIdx + rightIdx) / 2) / Math.max(1, N - 1)) * plotW;
+      }
+      const midVal = (plotData[leftIdx].val + plotData[rightIdx].val) / 2;
+      return mapValueX(midVal);
+    };
+    const mapX = (d, idx) => (axisMode === "rank" ? mapRankX(idx) : mapValueX(d.val));
+
+    // Build contiguous segments strictly when plotting the extrapolation column & extEnabled
+    const segments = [];
+    const boundaries = [];
+    if (extEnabled && isSameCol) {
+      const seq = [
+        { name: "testLow", count: assigned.counts.tLow, short: "Testing (L)", color: COLORS.test },
+        { name: "valLow", count: assigned.counts.vLow, short: "Validation (L)", color: COLORS.val },
+        { name: "metaLow", count: assigned.counts.mLow, short: "Meta (L)", color: COLORS.meta },
+        { name: "basic", count: assigned.bands.basic.length, short: "Basic Learner", color: COLORS.basic },
+        { name: "metaHigh", count: assigned.counts.mHigh, short: "Meta (H)", color: COLORS.meta },
+        { name: "valHigh", count: assigned.counts.vHigh, short: "Validation (H)", color: COLORS.val },
+        { name: "testHigh", count: assigned.counts.tHigh, short: "Testing (H)", color: COLORS.test }
+      ];
+
+      let cursor = 0;
+      seq.forEach(s => {
+        if (s.count > 0) {
+          const startIdx = cursor;
+          const endIdx = cursor + s.count - 1;
+          segments.push({ ...s, startIdx, endIdx });
+          cursor += s.count;
+        }
+      });
+
+      // Shaded background bands
+      segments.forEach((seg, si) => {
+        const x0 = si === 0 ? padLeft : mapBoundaryX(seg.startIdx - 1, seg.startIdx);
+        const x1 = si === segments.length - 1 ? padLeft + plotW : mapBoundaryX(seg.endIdx, seg.endIdx + 1);
+        ctx.fillStyle = hexToRgba(seg.color, 0.13);
+        ctx.fillRect(x0, padTop, Math.max(0, x1 - x0), plotH);
+
+        // Top band label if wide enough
+        const segW = x1 - x0;
+        ctx.font = "700 11px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+        if (ctx.measureText(seg.short).width + 8 <= segW) {
+          ctx.fillStyle = seg.color;
+          ctx.textAlign = "center";
+          ctx.fillText(seg.short, (x0 + x1) / 2, padTop + 16);
+        }
+
+        if (si < segments.length - 1) {
+          const leftVal = plotData[seg.endIdx].val;
+          const rightVal = plotData[seg.endIdx + 1].val;
+          const cutVal = (leftVal + rightVal) / 2;
+          const bx = mapBoundaryX(seg.endIdx, seg.endIdx + 1);
+          boundaries.push({
+            x: bx,
+            val: cutVal,
+            color: seg.color === COLORS.basic ? segments[si + 1].color : seg.color
+          });
+        }
+      });
+    }
+
+    // Main horizontal 1D baseline axis
+    ctx.strokeStyle = "#475569";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(padLeft, baselineY);
+    ctx.lineTo(padLeft + plotW, baselineY);
+    ctx.stroke();
+
+    // Bottom axis border & chosen column value ticks (no "#" sign in either mode)
+    const axisY = padTop + plotH;
+    ctx.strokeStyle = "#334155";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(padLeft, axisY);
+    ctx.lineTo(padLeft + plotW, axisY);
+    ctx.stroke();
+
+    const numTicks = 6;
+    ctx.fillStyle = "#94a3b8";
+    ctx.font = "500 11px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+    ctx.textAlign = "center";
+    for (let i = 0; i <= numTicks; i++) {
+      const frac = i / numTicks;
+      const tx = padLeft + frac * plotW;
+      ctx.beginPath();
+      ctx.moveTo(tx, axisY);
+      ctx.lineTo(tx, axisY + 5);
+      ctx.strokeStyle = "#475569";
+      ctx.stroke();
+
+      let tickText = "";
+      if (axisMode === "rank") {
+        const rankIdx = Math.round(frac * (N - 1));
+        tickText = formatNum(plotData[rankIdx].val);
+      } else {
+        tickText = formatNum(valMinPad + frac * (valMaxPad - valMinPad));
+      }
+      ctx.fillText(tickText, tx, axisY + 20);
+    }
+
+    // Title & Value Range Caption
+    ctx.fillStyle = "#f1f5f9";
+    ctx.font = "700 13px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText(
+      `1D Sorted Scatterplot — ${plotColName} (N = ${N}, Range: ${formatNum(minVal)} – ${formatNum(maxVal)})`,
+      padLeft,
+      22
+    );
+    ctx.fillStyle = "#94a3b8";
+    ctx.font = "500 11px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+    ctx.textAlign = "right";
+    ctx.fillText(
+      axisMode === "rank"
+        ? `${plotColName} — Sorted Evenly (Min ${formatNum(minVal)} → Max ${formatNum(maxVal)})`
+        : `${plotColName} — Number Line (Min ${formatNum(minVal)} → Max ${formatNum(maxVal)})`,
+      padLeft + plotW,
+      22
+    );
+
+    // Draw scattered points
+    const radius = N > 2000 ? 2.1 : N > 600 ? 2.8 : 3.6;
+    plotData.forEach((d, idx) => {
+      const x = mapX(d, idx);
+      const y = baselineY + seededJitter(d.origIdx + 1) * jitterHalfH;
+      const color = extEnabled ? d.band.color : COLORS.basic;
+
+      ctx.beginPath();
+      ctx.arc(x, y, radius, 0, Math.PI * 2);
+      ctx.fillStyle = hexToRgba(color, N > 1500 ? 0.68 : 0.85);
+      ctx.fill();
+      if (N <= 800) {
+        ctx.strokeStyle = "rgba(11, 18, 32, 0.55)";
+        ctx.lineWidth = 0.7;
+        ctx.stroke();
+      }
+
+      renderedPoints.push({
+        x, y,
+        val: d.val,
+        rank: idx + 1,
+        N,
+        zoneLabel: extEnabled ? d.band.label : "All Data (Extrapolation Off)",
+        color
+      });
+    });
+
+    // Draw bold vertical dashed separation lines & collision-staggered cutoff value labels
+    if (boundaries.length > 0) {
+      const labelRows = [-1000, -1000, -1000];
+      boundaries.forEach(b => {
+        ctx.save();
+        ctx.strokeStyle = "#f8fafc";
+        ctx.lineWidth = 1.8;
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        ctx.moveTo(b.x, padTop - 4);
+        ctx.lineTo(b.x, padTop + plotH);
+        ctx.stroke();
+        ctx.restore();
+
+        const lbl = formatNum(b.val);
+        ctx.font = "700 10px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+        const halfW = ctx.measureText(lbl).width / 2 + 6;
+
+        let chosenRow = 0;
+        for (let r = 0; r < labelRows.length; r++) {
+          if (b.x - halfW > labelRows[r]) {
+            chosenRow = r;
+            break;
+          }
+          chosenRow = r;
+        }
+        const labelX = Math.max(padLeft + halfW, Math.min(padLeft + plotW - halfW, b.x));
+        labelRows[chosenRow] = labelX + halfW + 4;
+        const labelY = padTop - 10 - chosenRow * 16;
+
+        ctx.fillStyle = "rgba(15, 23, 42, 0.92)";
+        ctx.fillRect(labelX - halfW, labelY - 10, halfW * 2, 14);
+        ctx.strokeStyle = b.color;
+        ctx.lineWidth = 1;
+        ctx.strokeRect(labelX - halfW, labelY - 10, halfW * 2, 14);
+
+        ctx.fillStyle = "#f8fafc";
+        ctx.textAlign = "center";
+        ctx.fillText(lbl, labelX, labelY + 0.5);
+      });
+    }
+
+    // Build Legend (strictly aligned with active partitions — omits Testing when Testing = 0% or extrap share = 0%)
+    const legendItems = [];
+    if (!extEnabled) {
+      legendItems.push({ color: COLORS.basic, text: `All Valid Data (${N} rows — Extrapolation Disabled)` });
+    } else {
+      legendItems.push({ color: COLORS.basic, text: `Basic Learner (${assigned.bands.basic.length} rows)` });
+      if (plan.extRows.meta > 0) {
+        legendItems.push({ color: COLORS.meta, text: `Meta Learner (${assigned.counts.mLow}L + ${assigned.counts.mHigh}H = ${plan.extRows.meta})` });
+      }
+      if (plan.extRows.val > 0) {
+        legendItems.push({ color: COLORS.val, text: `Validation (${assigned.counts.vLow}L + ${assigned.counts.vHigh}H = ${plan.extRows.val})` });
+      }
+      if (showTest) {
+        legendItems.push({ color: COLORS.test, text: `Testing (${assigned.counts.tLow}L + ${assigned.counts.tHigh}H = ${plan.extRows.test})` });
+      }
+    }
+
+    plotLegend.innerHTML = legendItems.map(it =>
+      `<span class="legend-item"><span class="legend-swatch" style="background:${it.color};"></span>${it.text}</span>`
+    ).join("");
+
+    // Build Summary Range Cards (value reading ranges only)
+    const rangeCardHtml = [];
+    const fmtBand = (arr) => {
+      if (!arr || arr.length === 0) return "None";
+      const lo = arr[0].extVal;
+      const hi = arr[arr.length - 1].extVal;
+      return `[${formatNum(lo)}, ${formatNum(hi)}]`;
+    };
+
+    if (extEnabled) {
+      rangeCardHtml.push(`
+        <div class="range-card" style="border-left-color:${COLORS.basic};">
+          <strong style="color:${COLORS.basic};">Basic Learner (${assigned.bands.basic.length} rows)</strong>
+          <span>Range: ${fmtBand(assigned.bands.basic)}</span>
+          <span>Feeds Basic Learner (${plan.totRows.basic}) + random fill</span>
+        </div>
+      `);
+      if (plan.extRows.meta > 0) {
+        rangeCardHtml.push(`
+          <div class="range-card" style="border-left-color:${COLORS.meta};">
+            <strong style="color:${COLORS.meta};">Meta Learner (${assigned.counts.mLow}L + ${assigned.counts.mHigh}H)</strong>
+            <span>Low: ${fmtBand(assigned.bands.metaLow)}</span>
+            <span>High: ${fmtBand(assigned.bands.metaHigh)}</span>
+          </div>
+        `);
+      }
+      if (plan.extRows.val > 0) {
+        rangeCardHtml.push(`
+          <div class="range-card" style="border-left-color:${COLORS.val};">
+            <strong style="color:${COLORS.val};">Validation (${assigned.counts.vLow}L + ${assigned.counts.vHigh}H)</strong>
+            <span>Low: ${fmtBand(assigned.bands.valLow)}</span>
+            <span>High: ${fmtBand(assigned.bands.valHigh)}</span>
+          </div>
+        `);
+      }
+      if (showTest) {
+        rangeCardHtml.push(`
+          <div class="range-card" style="border-left-color:${COLORS.test};">
+            <strong style="color:${COLORS.test};">Testing (${assigned.counts.tLow}L + ${assigned.counts.tHigh}H)</strong>
+            <span>Low: ${fmtBand(assigned.bands.testLow)}</span>
+            <span>High: ${fmtBand(assigned.bands.testHigh)}</span>
+          </div>
+        `);
+      }
+    } else {
+      rangeCardHtml.push(`
+        <div class="range-card" style="border-left-color:${COLORS.basic};">
+          <strong style="color:${COLORS.basic};">Full Dataset (${N} rows)</strong>
+          <span>Range: [${formatNum(minVal)}, ${formatNum(maxVal)}]</span>
+          <span>Min: ${formatNum(minVal)} | Max: ${formatNum(maxVal)}</span>
+        </div>
+      `);
+    }
+    plotSummaryGrid.innerHTML = rangeCardHtml.join("");
+  }
+
+  // Hover Tooltip on 1D Scatterplot
+  distCanvas.addEventListener("mousemove", (e) => {
+    if (renderedPoints.length === 0) return;
+    const rect = distCanvas.getBoundingClientRect();
+    const mx = e.clientX - rect.left;
+    const my = e.clientY - rect.top;
+
+    let best = null;
+    let bestDistSq = 14 * 14;
+    for (let i = 0; i < renderedPoints.length; i++) {
+      const p = renderedPoints[i];
+      const dx = p.x - mx;
+      const dy = p.y - my;
+      const d2 = dx * dx + dy * dy;
+      if (d2 < bestDistSq) {
+        bestDistSq = d2;
+        best = p;
+      }
+    }
+
+    if (!best) {
+      plotTooltip.style.display = "none";
+      return;
+    }
+
+    plotTooltip.innerHTML = `
+      <strong style="color:${best.color};">${best.zoneLabel}</strong><br>
+      Value: <strong>${formatNum(best.val)}</strong><br>
+      Sorted Position: ${best.rank} of ${best.N}
+    `;
+    plotTooltip.style.display = "block";
+
+    const tipW = plotTooltip.offsetWidth || 180;
+    const tipH = plotTooltip.offsetHeight || 64;
+    let tx = mx + 14;
+    let ty = my - tipH - 10;
+    if (tx + tipW > rect.width - 8) tx = mx - tipW - 14;
+    if (ty < 8) ty = my + 14;
+
+    plotTooltip.style.left = `${tx}px`;
+    plotTooltip.style.top = `${ty}px`;
+  });
+
+  distCanvas.addEventListener("mouseleave", () => {
+    plotTooltip.style.display = "none";
+  });
+
+  // Save Plot PNG
+  downloadPlotBtn.addEventListener("click", () => {
+    if (validRows.length === 0) {
+      alert("Load a valid CSV dataset first.");
+      return;
+    }
+    const prefix = (prefixInput.value.trim() || "Dataset").replace(/[^a-zA-Z0-9_-]/g, "_");
+    const colClean = getSelectedPlotColName().replace(/[^a-zA-Z0-9_-]/g, "_");
+    const a = document.createElement("a");
+    a.href = distCanvas.toDataURL("image/png");
+    a.download = `${prefix}_${colClean}_1D_Plot.png`;
+    a.click();
+  });
 
   // Fisher-Yates unbiased shuffle
   function shuffleArray(arr) {
@@ -1074,7 +1770,7 @@
     return copy;
   }
 
-  // Generate CSV blobs & download buttons
+  // Generate CSV blobs & download buttons (exact 2-way symmetric split)
   function generateCSVs() {
     if (validRows.length === 0) {
       alert("Please load a valid CSV dataset first.");
@@ -1092,28 +1788,19 @@
       .filter(idx => idx !== -1);
     const outHeaders = activeIndices.map(idx => rawHeaders[idx]);
 
-    let extrapPool = [];
-    let normalPool = [];
+    const assigned = assignSymmetricBands(plan);
+    const toRows = (arr) => arr.map(item => item.row);
 
-    if (extEnabled && plan.extPoolRows > 0) {
-      const sortColName = extColSelect.value;
-      const sortColIdx = rawHeaders.indexOf(sortColName);
-      // Sort ascending by selected extrapolation column
-      const sorted = validRows.slice().sort((a, b) => Number(a[sortColIdx]) - Number(b[sortColIdx]));
-      const cutIdx = sorted.length - plan.extPoolRows;
-      normalPool = sorted.slice(0, cutIdx);
-      extrapPool = sorted.slice(cutIdx); // Highest values (ascending order)
-    } else {
-      normalPool = validRows.slice();
-    }
+    const metaExtLow = toRows(assigned.bands.metaLow);
+    const metaExtHigh = toRows(assigned.bands.metaHigh);
+    const valExtLow = toRows(assigned.bands.valLow);
+    const valExtHigh = toRows(assigned.bands.valHigh);
+    const testExtLow = toRows(assigned.bands.testLow);
+    const testExtHigh = toRows(assigned.bands.testHigh);
 
-    // Partition extrapolation pool strictly in ascending severity:
-    // Meta gets lowest slice of extrapolation pool, Validation gets middle/upper slice, Testing gets highest slice
-    const metaExt = extrapPool.slice(0, plan.extRows.meta);
-    const valExt = extrapPool.slice(plan.extRows.meta, plan.extRows.meta + plan.extRows.val);
-    const testExt = extrapPool.slice(plan.extRows.meta + plan.extRows.val);
+    const normalPool = toRows(assigned.bands.basic);
 
-    // Randomly sample non-extrapolation rows without overlap
+    // Randomly sample middle in-range pool without overlap
     const shuffledNormal = shuffleArray(normalPool);
     let cursor = 0;
 
@@ -1130,13 +1817,17 @@
 
     const sets = [
       { key: "Basic", rows: basicRows },
-      { key: "Meta", rows: [...metaRand, ...metaExt] },
-      { key: "Validation", rows: [...valRand, ...valExt] }
+      { key: "Meta", rows: [...metaExtLow, ...metaRand, ...metaExtHigh] },
+      { key: "Validation", rows: [...valExtLow, ...valRand, ...valExtHigh] }
     ];
 
     if (!plan.isThreeSet) {
-      sets.push({ key: "Testing", rows: [...testRand, ...testExt] });
+      sets.push({ key: "Testing", rows: [...testExtLow, ...testRand, ...testExtHigh] });
     }
+
+    // Revoke previous object URLs to free memory
+    activeBlobUrls.forEach(u => URL.revokeObjectURL(u));
+    activeBlobUrls = [];
 
     const prefix = (prefixInput.value.trim() || "Dataset").replace(/[^a-zA-Z0-9_-]/g, "_");
     downloadArea.innerHTML = "";
@@ -1148,6 +1839,7 @@
       });
       const blob = new Blob([csvLines.join("\n")], { type: "text/csv;charset=utf-8;" });
       const url = URL.createObjectURL(blob);
+      activeBlobUrls.push(url);
 
       const link = document.createElement("a");
       link.href = url;
@@ -1194,6 +1886,15 @@
     updateUI();
   });
 
+  extColSelect.addEventListener("change", () => updateUI());
+  plotToggle.addEventListener("change", () => updateUI());
+  plotColSelect.addEventListener("change", () => updateUI());
+  plotAxisMode.addEventListener("change", () => updateUI());
+
+  window.addEventListener("resize", () => {
+    if (plotToggle.checked) renderPlot(computeRowPlan());
+  });
+
   ["basic", "meta", "val", "test"].forEach(k => {
     document.getElementById(`totSlider-${k}`).addEventListener("input", (e) => {
       rebalanceTotals(k, parseInt(e.target.value, 10));
@@ -1214,7 +1915,6 @@
     });
   });
 
-  // Quick Toggle: Skip Testing (0%) <-> Restore Testing (4-Set)
   toggleSkipTestBtn.addEventListener("click", () => {
     totLock.test = false;
     extLock.test = false;
