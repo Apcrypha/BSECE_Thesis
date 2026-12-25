@@ -39,9 +39,9 @@ joblib.dump(scaler_X, os.path.join(saveModel_directory, 'PM2.5_Base_svr_rbf_scal
 # 4. Initialize SVR with explicit hyperparameter control
 SVR_model_RBF = SVR(
     kernel='rbf',    # Radial Basis Function kernel
-    C= 17.576463508383355,          # Penalty parameter C (controls support vector force cap)
-    epsilon=0.0012385387571840062,     # Epsilon-insensitive tube margin
-    gamma=0.038544878560785464        # Kernel coefficient (controls influence radius of each SV; or 'scale'/'auto')
+    C= 6.788452612007332,          # Penalty parameter C (controls support vector force cap)
+    epsilon=1.9751099934343697,     # Epsilon-insensitive tube margin
+    gamma= "auto"        # Kernel coefficient (controls influence radius of each SV; or 'scale'/'auto')
 )
 
 # 5. Train the SVR model on the scaled training dataset

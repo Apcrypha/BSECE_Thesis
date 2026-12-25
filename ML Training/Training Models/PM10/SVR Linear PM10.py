@@ -39,8 +39,8 @@ joblib.dump(scaler_X, os.path.join(saveModel_directory, 'PM10_Base_svr_linear_sc
 
 SVR_model_LINEAR = SVR(
     kernel      =   'linear',    # Radial Basis Function kernel
-    C           =   99.88940889781699,          # Penalty parameter C (controls support vector force cap)
-    epsilon     =   0.0001358983059510275,     # Epsilon-insensitive tube margin
+    C           =   97.39571304764236,          # Penalty parameter C (controls support vector force cap)
+    epsilon     =   3.74993636841097,     # Epsilon-insensitive tube margin
 )
 
 

@@ -1,17 +1,17 @@
 {
   "model": "RandomForestRegressor",
   "best_params": {
-    "n_estimators": 100,
-    "max_depth": 4,
-    "max_features": 8,
-    "min_samples_split": 11,
+    "n_estimators": 200,
+    "max_depth": 3,
+    "max_features": 2,
+    "min_samples_split": 4,
     "min_samples_leaf": 7
   },
-  "best_5_fold_cv_rmse": 4.269548326730728,
+  "best_5_fold_cv_rmse": 3.5166436433792114,
   "total_study_trials": 40,
   "test_metrics": {
-    "r2": 0.7359517812728882,
-    "rmse": 5.086765766143799,
-    "mae": 3.9830098152160645
+    "r2": 0.6115976572036743,
+    "rmse": 5.6455583572387695,
+    "mae": 4.569242000579834
   }
 }

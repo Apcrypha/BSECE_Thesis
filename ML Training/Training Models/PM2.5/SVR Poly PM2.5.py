@@ -38,11 +38,11 @@ joblib.dump(scaler_X, os.path.join(saveModel_directory, 'PM2.5_Base_svr_poly_sca
 
 SVR_model_Poly = SVR(
     kernel        =   'poly',    #Polynomial kernel
-    C             =   76.98549424224954,          # Penalty parameter C (controls support vector force cap)
-    epsilon       =   0.000970073222626164,     # Epsilon-insensitive tube margin
+    C             =   51.41335900131597,          # Penalty parameter C (controls support vector force cap)
+    epsilon       =   3.4340569502052936,     # Epsilon-insensitive tube margin
     gamma         =   "scale",  # Kernel coefficient for 'poly'
-    coef0         =   4.404760701013892,      # Independent term in polynomial kernel
-    degree        =   2,       # Degree of the polynomial kernel function
+    coef0         =   4.882996925838781,      # Independent term in polynomial kernel
+    degree        =   3,       # Degree of the polynomial kernel function
 )
 
 # 5. Train the SVR model on the scaled training dataset

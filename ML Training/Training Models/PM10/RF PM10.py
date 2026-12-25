@@ -28,11 +28,11 @@ y_test = df_test[target_col_PM10]
 
 # 4. Initialize Random Forest with explicit hyperparameter control
 rf_model = RandomForestRegressor(
-    n_estimators        =   1100,       # Total number of decision trees in the forest
-    max_depth           =   20,         # Maximum depth limit for each tree (prevents overfitting)
-    max_features        =   6,          # Features considered at each split ('sqrt', 'log2', or integer/float)
-    min_samples_split   =   5,          # Minimum samples required to split an internal node
-    min_samples_leaf    =   1,          # Minimum samples required to be at a leaf node
+    n_estimators        =   800,       # Total number of decision trees in the forest
+    max_depth           =   4,         # Maximum depth limit for each tree (prevents overfitting)
+    max_features        =   8,          # Features considered at each split ('sqrt', 'log2', or integer/float)
+    min_samples_split   =   11,          # Minimum samples required to split an internal node
+    min_samples_leaf    =   5,          # Minimum samples required to be at a leaf node
     random_state        =   15          # Seed for reproducible results
 )
 
